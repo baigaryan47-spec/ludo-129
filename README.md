@@ -47,6 +47,28 @@ Environment: `PORT` (default 4173).
 Gifting, free daily coin ads, paid coin packs with JazzCash/Easypaisa, voice/camera rooms,
 Google sign-in, the other game tiles, a permanent domain and hosting.
 
+## Deploy it for real (hosting + domain)
+
+The app is a single Node process; any Node host runs it. Two ready-made setups are in the repo:
+
+- **Render** — `render.yaml` blueprint: create a free Render account, point it at this repo, and it builds and
+  starts with a 1 GB disk mounted at `/app/data` so accounts, groups and top-ups survive restarts.
+- **Fly.io** — `fly.toml` + `Dockerfile`: `fly launch --copy-config` then `fly deploy`, with a volume for `/app/data`.
+
+Environment variables to set on the host:
+
+| Name | What it does |
+| --- | --- |
+| `PORT` | port to listen on (hosts usually set it) |
+| `PAY_NUMBERS` | what the coin store shows, e.g. `0344 6254 129 (JazzCash & Easypaisa)` |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | Gmail app password for OTP emails |
+| `TURN_URL` / `TURN_USER` / `TURN_PASS` | optional relay for video calls on strict mobile networks |
+
+A domain is bought at any registrar and pointed at the host: a `CNAME` (or `A` record) at the registrar,
+then "Add custom domain" on the host. Nothing in the code changes.
+
+Important: without a persistent disk the host loses `data/` on every restart (accounts, coins, groups).
+
 ## Tests
 
 ```bash
