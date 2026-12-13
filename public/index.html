@@ -214,6 +214,27 @@
     </div>
   </div>
 
+  <!-- withdraw -->
+  <div class="modal" id="cashModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>Withdraw earnings</span>
+        <button class="icon-btn" data-close="cashModal">✕</button>
+      </div>
+      <p class="hint" id="cashHave" style="text-align:start;margin:0 0 10px"></p>
+      <label class="field">
+        <span>Amount (coins)</span>
+        <input id="cashAmount" type="text" inputmode="numeric" placeholder="e.g. 500">
+      </label>
+      <label class="field">
+        <span>Your JazzCash / Easypaisa number</span>
+        <input id="cashAccount" type="text" inputmode="tel" placeholder="03xx xxxxxxx">
+      </label>
+      <button class="btn btn-primary btn-lg" id="cashSend">Request withdrawal</button>
+      <p class="hint" id="cashStatus"></p>
+    </div>
+  </div>
+
   <!-- admin top-ups -->
   <div class="modal" id="adminModal" hidden>
     <div class="modal-card">
@@ -221,6 +242,8 @@
         <span>Top-up requests</span>
         <button class="icon-btn" data-close="adminModal">✕</button>
       </div>
+      <p class="hint" id="adminIncome" style="text-align:start;margin:0 0 8px"></p>
+      <div id="adminWList" class="admin-list" style="margin-bottom:10px"></div>
       <div id="adminList" class="admin-list"></div>
     </div>
   </div>
@@ -337,7 +360,8 @@
         <button class="icon-btn" data-close="accountModal">✕</button>
       </div>
       <div class="acct" id="acctBody"></div>
-      <button class="btn btn-primary btn-lg" id="verifyEmailBtn" style="margin-top:14px">Add or verify email</button>
+      <button class="btn btn-primary btn-lg" id="cashBtn" style="margin-top:14px">Withdraw earnings</button>
+      <button class="btn btn-ghost btn-lg" id="verifyEmailBtn" style="margin-top:8px">Add or verify email</button>
       <button class="btn btn-ghost btn-lg" id="switchAccount" style="margin-top:14px;color:#17324e;border-color:#b9cee2">Switch account</button>
       <p class="hint">Switching signs you out on this phone.</p>
     </div>

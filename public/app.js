@@ -503,6 +503,17 @@ function connect() {
       case 'adminTopups':
         renderAdmin(msg.list || []);
         break;
+      case 'withdrawSent':
+        $('cashStatus').textContent = `Request ${msg.id} sent — payment comes after approval.`;
+        $('cashAmount').value = '';
+        toast('Withdrawal requested');
+        break;
+      case 'withdrawPaid':
+        toast(`Withdrawal paid: ${fmt(msg.amount)} coins`);
+        break;
+      case 'adminWithdrawals':
+        renderAdminWithdrawals(msg.list || [], msg.platform || {});
+        break;
       case 'groups':
         renderGroupList(msg.groups || []);
         if (inGroups) show('screen-groups');
@@ -621,6 +632,7 @@ $('avatar').addEventListener('click', () => {
     ['Coins', fmt(me.coins)],
     ['Diamonds', fmt(me.diamonds)],
     ['Gifts received', fmt(me.giftsTotal || 0)],
+    ['Earnings (withdrawable)', fmt(me.earnings || 0) + ' coins'],
     ['Games won', fmt(me.wins || 0) + ' / ' + fmt(me.games || 0)],
     ['Email', me.email ? me.email + (me.emailVerified ? ' ✓' : ' (not verified)') : 'not added'],
     ['Status', me.vip ? 'VIP ' + (me.vipLevel || 1) : 'Player']
@@ -681,6 +693,21 @@ $('resetDo').addEventListener('click', () => {
     code: $('resetCode').value.trim(),
     password: $('resetPass').value
   });
+});
+
+$('cashBtn').addEventListener('click', () => {
+  $('accountModal').hidden = true;
+  $('cashHave').textContent = `You can withdraw ${fmt(me.earnings || 0)} coins. Minimum 100.`;
+  $('cashStatus').textContent = '';
+  $('cashModal').hidden = false;
+});
+
+$('cashSend').addEventListener('click', () => {
+  const amount = Number(String($('cashAmount').value).replace(/[^0-9]/g, '')) || 0;
+  const account = $('cashAccount').value.trim();
+  if (amount < 100) { $('cashStatus').textContent = 'Minimum 100 coins.'; return; }
+  if (!account) { $('cashStatus').textContent = 'Write your number.'; return; }
+  send({ t: 'withdraw', amount, account });
 });
 
 $('switchAccount').addEventListener('click', () => {
@@ -1165,6 +1192,28 @@ function renderStore(msg) {
   }
 }
 
+function renderAdminWithdrawals(list, platform) {
+  $('adminIncome').textContent = `Platform income: ${fmt(platform.earnings || 0)} coins · paid out: ${fmt(platform.paid || 0)}`;
+  const box = $('adminWList');
+  if (!list.length) { box.replaceChildren(el('p', 'hint', 'No withdrawals waiting.')); }
+  else {
+    const frag = document.createDocumentFragment();
+    list.forEach(r => {
+      const d = el('div', 'areq');
+      d.appendChild(el('div', '', `${r.name} · ${r.amount} coins → ${r.account}`));
+      const row = el('div', 'row2');
+      const yes = el('button', 'btn btn-primary btn-sm', 'Paid');
+      yes.addEventListener('click', () => send({ t: 'adminPay', id: r.id, approve: true }));
+      const no = el('button', 'btn btn-ghost btn-sm', 'Reject');
+      no.addEventListener('click', () => send({ t: 'adminPay', id: r.id, approve: false }));
+      row.append(yes, no);
+      d.appendChild(row);
+      frag.appendChild(d);
+    });
+    box.replaceChildren(frag);
+  }
+}
+
 function renderAdmin(list) {
   const box = $('adminList');
   if (!list.length) {
@@ -1201,7 +1250,10 @@ $('topupBtn').addEventListener('click', () => {
   $('storeStatus').textContent = 'Sending…';
   send({ t: 'topupRequest', pack: pickedPack, txn });
 });
-$('adminBtn').addEventListener('click', () => send({ t: 'adminTopups' }));
+$('adminBtn').addEventListener('click', () => {
+  send({ t: 'adminTopups' });
+  send({ t: 'adminWithdrawals' });
+});
 
 /* ---------------- groups ---------------- */
 function openGroups() {

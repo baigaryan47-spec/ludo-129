@@ -79,12 +79,13 @@ const FREE_COINS = 300;
 const FREE_COINS_MS = 4 * 3600 * 1000;
 
 const PACKAGES = [
-  { id: 'p1', coins: 1000, bonus: 0, price: 100 },
-  { id: 'p2', coins: 5000, bonus: 500, price: 450 },
-  { id: 'p3', coins: 10000, bonus: 1500, price: 900 },
-  { id: 'p4', coins: 50000, bonus: 10000, price: 4000 },
-  { id: 'p5', coins: 100000, bonus: 30000, price: 7500 }
+  { id: 'p1', coins: 100, bonus: 0, price: 50 },
+  { id: 'p2', coins: 200, bonus: 20, price: 100 },
+  { id: 'p3', coins: 500, bonus: 75, price: 250 },
+  { id: 'p4', coins: 1000, bonus: 200, price: 500 },
+  { id: 'p5', coins: 2000, bonus: 500, price: 1000 }
 ];
+const GIFT_EARN_PCT = Number(process.env.GIFT_EARN_PCT || 60);
 const PAY_NUMBERS = (process.env.PAY_NUMBERS || '0344 6254 129 (JazzCash & Easypaisa)')
   .split(',').map(x => x.trim()).filter(Boolean);
 const PAY_NUMBER = PAY_NUMBERS[0];
@@ -104,6 +105,20 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 
 let users = {};
 try { users = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8')); } catch { users = {}; }
+
+const PLATFORM_FILE = path.join(DATA_DIR, 'platform.json');
+let platform = { earnings: 0, paid: 0 };
+try { platform = JSON.parse(fs.readFileSync(PLATFORM_FILE, 'utf8')); } catch {}
+function savePlatform() {
+  try { fs.writeFileSync(PLATFORM_FILE, JSON.stringify(platform)); } catch {}
+}
+
+const WITHDRAW_FILE = path.join(DATA_DIR, 'withdrawals.json');
+let withdrawals = [];
+try { withdrawals = JSON.parse(fs.readFileSync(WITHDRAW_FILE, 'utf8')); } catch { withdrawals = []; }
+function saveWithdrawals() {
+  try { fs.writeFileSync(WITHDRAW_FILE, JSON.stringify(withdrawals.slice(-500))); } catch (e) { console.error('wd save', e.message); }
+}
 
 const TOPUPS_FILE = path.join(DATA_DIR, 'topups.json');
 let topups = [];
@@ -248,6 +263,8 @@ function createUser(displayName, key) {
     blockedUntil: 0,
     gifts: {},
     giftsSent: 0,
+    earnings: 0,
+    withdrawn: 0,
     email: null,
     emailVerified: false,
     freeClaimAt: 0,
@@ -279,6 +296,8 @@ function publicUser(key) {
     gifts: u.gifts || {},
     giftsTotal: Object.values(u.gifts || {}).reduce((a, b) => a + b, 0),
     giftsSent: u.giftsSent || 0,
+    earnings: u.earnings || 0,
+    withdrawn: u.withdrawn || 0,
     email: u.email || null,
     emailVerified: !!u.emailVerified,
     freeReadyIn: Math.max(0, (u.freeClaimAt || 0) + FREE_COINS_MS - Date.now()),
@@ -768,7 +787,11 @@ async function handle(ws, meta, msg) {
   if (msg.t === 'store') {
     if (!authed(ws, meta)) return;
     const mine = topups.filter(t => t.user === meta.user).slice(-10).reverse();
-    return send(ws, { t: 'store', packages: PACKAGES, payNumber: PAY_NUMBER, payNumbers: PAY_NUMBERS, mine });
+    return send(ws, {
+      t: 'store', packages: PACKAGES, payNumber: PAY_NUMBER, payNumbers: PAY_NUMBERS, mine,
+      earnings: (users[meta.user] && users[meta.user].earnings) || 0,
+      earnPct: GIFT_EARN_PCT
+    });
   }
 
   if (msg.t === 'topupRequest') {
@@ -799,6 +822,70 @@ async function handle(ws, meta, msg) {
       }
     }
     return;
+  }
+
+  if (msg.t === 'withdraw') {
+    if (!authed(ws, meta)) return;
+    const u = users[meta.user];
+    const amount = Math.floor(Number(msg.amount) || 0);
+    const account = String(msg.account || '').trim().slice(0, 40);
+    if (amount < 100) return send(ws, { t: 'error', message: 'Minimum withdrawal is 100 coins' });
+    if (amount > (u.earnings || 0)) return send(ws, { t: 'error', message: 'You do not have that much earning yet' });
+    if (account.length < 8) return send(ws, { t: 'error', message: 'Write your JazzCash / Easypaisa number' });
+    const req = {
+      id: 'WD' + Date.now().toString(36).toUpperCase(),
+      user: meta.user,
+      name: u.name,
+      amount,
+      account,
+      status: 'pending',
+      at: new Date().toISOString()
+    };
+    withdrawals.push(req);
+    saveWithdrawals();
+    send(ws, { t: 'withdrawSent', id: req.id });
+    for (const [sock, m] of sockets) {
+      if (m.user && OWNERS.includes(m.user) && sock.readyState === 1) {
+        sock.send(JSON.stringify({ t: 'adminPing', text: `${req.name} ne ${amount} coins ki withdrawal maangi` }));
+      }
+    }
+    return;
+  }
+
+  if (msg.t === 'adminWithdrawals') {
+    if (!authed(ws, meta) || !OWNERS.includes(meta.user)) return;
+    return send(ws, {
+      t: 'adminWithdrawals',
+      list: withdrawals.filter(w => w.status === 'pending').slice(-50).reverse(),
+      platform
+    });
+  }
+
+  if (msg.t === 'adminPay') {
+    if (!authed(ws, meta) || !OWNERS.includes(meta.user)) return;
+    const req = withdrawals.find(w => w.id === String(msg.id));
+    if (!req || req.status !== 'pending') return;
+    const u = users[req.user];
+    if (msg.approve) {
+      if (u) {
+        u.earnings = Math.max(0, (u.earnings || 0) - req.amount);
+        u.withdrawn = (u.withdrawn || 0) + req.amount;
+        pushProfile(req.user);
+      }
+      req.status = 'paid';
+      platform.paid = (platform.paid || 0) + req.amount;
+      savePlatform();
+      for (const [sock, m] of sockets) {
+        if (m.user === req.user && sock.readyState === 1) {
+          sock.send(JSON.stringify({ t: 'withdrawPaid', amount: req.amount }));
+        }
+      }
+    } else {
+      req.status = 'rejected';
+    }
+    req.decidedAt = new Date().toISOString();
+    saveWithdrawals();
+    return send(ws, { t: 'adminWithdrawals', list: withdrawals.filter(w => w.status === 'pending').slice(-50).reverse(), platform });
   }
 
   if (msg.t === 'adminTopups') {
@@ -981,9 +1068,13 @@ async function handle(ws, meta, msg) {
     su.coins -= gift.price;
     su.giftsSent = (su.giftsSent || 0) + 1;
     const tu = users[to.user];
+    let earned = 0;
     if (tu) {
       tu.gifts = tu.gifts || {};
       tu.gifts[gift.id] = (tu.gifts[gift.id] || 0) + 1;
+      earned = Math.round(gift.price * GIFT_EARN_PCT / 100);
+      tu.earnings = (tu.earnings || 0) + earned;
+      if (platform) platform.earnings = (platform.earnings || 0) + (gift.price - earned);
     }
     saveUsers();
     room.chat.push({
