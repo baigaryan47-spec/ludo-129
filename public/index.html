@@ -134,6 +134,7 @@
     </div>
 
     <div class="bottom-bar">
+      <button class="chat-btn" id="videoBtn" aria-label="Video">📹</button>
       <button class="chat-btn" id="giftBtn" aria-label="Send a gift">🎁</button>
       <button class="chat-btn" id="chatFab" aria-label="Chat">💬<span class="badge" id="chatBadge" hidden></span></button>
       <div class="turn-info">
@@ -172,6 +173,19 @@
       <p class="hint" id="dailyStatus"></p>
       <button class="btn btn-primary btn-lg" id="claimBtn">Claim today's bonus</button>
     </div>
+  </div>
+
+  <!-- live video -->
+  <div class="video-panel" id="videoPanel" hidden>
+    <div class="video-head">
+      <span id="videoStatus">Live video</span>
+      <div class="video-tools">
+        <button class="icon-btn" id="micBtn" title="Microphone">🎤</button>
+        <button class="icon-btn" id="camBtn" title="Camera">📷</button>
+        <button class="icon-btn" id="videoClose" title="Close">✕</button>
+      </div>
+    </div>
+    <div class="video-grid" id="videoGrid"></div>
   </div>
 
   <!-- account -->

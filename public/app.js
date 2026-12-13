@@ -470,6 +470,7 @@ function connect() {
         if (mySeat == null) mySeat = msg.room.you;
         if (me && room.players[mySeat]) me.coins = room.players[mySeat].coins;
         render();
+        if (vid.on) syncVideo();
         if (prev && prev.turnSeat !== room.turnSeat && room.started && room.turnSeat === mySeat) {
           buzz();
           toast('Your turn!');
@@ -493,6 +494,9 @@ function connect() {
         $('supportStatus').textContent = `Ticket ${msg.id} sent — support will reply soon.`;
         $('supportText').value = '';
         toast('Support ticket sent');
+        break;
+      case 'rtc':
+        handleRtc(msg).catch(() => {});
         break;
       case 'left':
         room = null; mySeat = null; roomCode = null;
@@ -605,6 +609,7 @@ $('startBtn').addEventListener('click', () => send({ t: 'start' }));
 $('rematchBtn').addEventListener('click', () => send({ t: 'rematch' }));
 
 function leaveRoom() {
+  stopVideo();
   send({ t: 'leave' });
   room = null; mySeat = null; roomCode = null;
   history.replaceState(null, '', location.pathname);
@@ -785,6 +790,209 @@ $('supportSend').addEventListener('click', () => {
 document.querySelectorAll('[data-close]').forEach(btn => {
   btn.addEventListener('click', () => { $(btn.dataset.close).hidden = true; });
 });
+
+
+/* ---------------- live video (WebRTC mesh) ---------------- */
+let ICE = [{ urls: 'stun:stun.l.google.com:19302' }];
+fetch('/rtc.json').then(r => r.json()).then(cfg => {
+  if (cfg && Array.isArray(cfg.iceServers) && cfg.iceServers.length) ICE = cfg.iceServers;
+}).catch(() => {});
+
+const vid = { on: false, stream: null, peers: new Map(), mic: true, cam: true };
+const tiles = new Map();
+
+const videoSeats = () => (room && Array.isArray(room.videoSeats) ? room.videoSeats : []);
+
+function tileFor(seat) {
+  let t = tiles.get(seat);
+  if (t) return t;
+  t = document.createElement('div');
+  t.className = 'vtile' + (seat === mySeat ? ' self mirror' : '');
+  const v = document.createElement('video');
+  v.autoplay = true;
+  v.playsInline = true;
+  v.setAttribute('playsinline', '');
+  v.muted = seat === mySeat;
+  const ph = document.createElement('div');
+  ph.className = 'vph';
+  const who = room && room.players[seat];
+  ph.textContent = (who ? who.name : '?').slice(0, 1).toUpperCase();
+  const nm = document.createElement('div');
+  nm.className = 'vname';
+  nm.textContent = (who ? who.name : 'Player') + (seat === mySeat ? ' (you)' : '');
+  t.append(v, ph, nm);
+  tiles.set(seat, t);
+  $('videoGrid').appendChild(t);
+  if (seat === mySeat && vid.stream) {
+    v.srcObject = vid.stream;
+    v.play().catch(() => {});
+    ph.style.display = 'none';
+  }
+  return t;
+}
+
+function layoutTiles() {
+  const seats = [...new Set([mySeat, ...videoSeats()])].filter(s => s != null && room && room.players[s]);
+  const grid = $('videoGrid');
+  grid.style.gridTemplateColumns = seats.length <= 1 ? '1fr' : '1fr 1fr';
+  grid.style.gridTemplateRows = seats.length <= 2 ? '1fr' : '1fr 1fr';
+  for (const seat of seats) tileFor(seat);
+  for (const [seat, t] of [...tiles]) {
+    if (!seats.includes(seat)) { t.remove(); tiles.delete(seat); }
+  }
+}
+
+function pcFor(seat) {
+  let p = vid.peers.get(seat);
+  if (p) return p;
+  const pc = new RTCPeerConnection({ iceServers: ICE });
+  p = { pc, remote: new MediaStream(), pending: [] };
+  vid.peers.set(seat, p);
+
+  pc.ontrack = ev => {
+    const tracks = ev.streams && ev.streams[0] ? ev.streams[0].getTracks() : [ev.track];
+    tracks.forEach(tr => { if (!p.remote.getTracks().includes(tr)) p.remote.addTrack(tr); });
+    const t = tileFor(seat);
+    const v = t.querySelector('video');
+    if (v.srcObject !== p.remote) { v.srcObject = p.remote; v.play().catch(() => {}); }
+    const ph = t.querySelector('.vph');
+    if (ph) ph.style.display = 'none';
+  };
+  pc.onicecandidate = ev => {
+    if (ev.candidate) send({ t: 'rtc', to: seat, kind: 'ice', data: ev.candidate });
+  };
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === 'failed') {
+      const t = tiles.get(seat);
+      if (t) t.classList.add('waiting');
+    }
+  };
+  if (vid.stream) vid.stream.getTracks().forEach(tr => pc.addTrack(tr, vid.stream));
+  return p;
+}
+
+async function makeOffer(seat) {
+  const p = pcFor(seat);
+  const offer = await p.pc.createOffer();
+  await p.pc.setLocalDescription(offer);
+  send({ t: 'rtc', to: seat, kind: 'offer', data: offer });
+}
+
+function syncVideo() {
+  if (!vid.on || !room) return;
+  layoutTiles();
+  const seats = videoSeats().filter(s => s !== mySeat);
+  for (const seat of seats) {
+    if (!room.players[seat]) continue;
+    if (mySeat < seat && !vid.peers.has(seat)) makeOffer(seat).catch(() => {});
+  }
+  for (const [seat, p] of [...vid.peers]) {
+    if (!seats.includes(seat)) {
+      try { p.pc.close(); } catch {}
+      vid.peers.delete(seat);
+      const t = tiles.get(seat);
+      if (t) t.classList.add('waiting');
+    }
+  }
+}
+
+async function handleRtc(msg) {
+  const seat = Number(msg.from ?? msg.from);
+  if (msg.kind === 'offer') {
+    const p = pcFor(seat);
+    await p.pc.setRemoteDescription(new RTCSessionDescription(msg.data));
+    p.pending.forEach(c => { p.pc.addIceCandidate(c).catch(() => {}); });
+    p.pending = [];
+    const ans = await p.pc.createAnswer();
+    await p.pc.setLocalDescription(ans);
+    send({ t: 'rtc', to: seat, kind: 'answer', data: ans });
+  } else if (msg.kind === 'answer') {
+    const p = vid.peers.get(seat);
+    if (!p) return;
+    await p.pc.setRemoteDescription(new RTCSessionDescription(msg.data));
+    p.pending.forEach(c => { p.pc.addIceCandidate(c).catch(() => {}); });
+    p.pending = [];
+  } else if (msg.kind === 'ice') {
+    const p = pcFor(seat);
+    if (p.pc.remoteDescription && p.pc.remoteDescription.type) {
+      try { await p.pc.addIceCandidate(msg.data); } catch {}
+    } else {
+      p.pending.push(msg.data);
+    }
+  }
+}
+
+async function startVideo() {
+  if (vid.on) { $('videoPanel').hidden = false; layoutTiles(); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    toast('This browser cannot open the camera');
+    return;
+  }
+  $('videoPanel').hidden = false;
+  $('videoStatus').textContent = 'Starting camera…';
+  try {
+    vid.stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15, max: 20 } },
+      audio: true
+    });
+    vid.cam = true;
+  } catch (e) {
+    try {
+      vid.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      vid.cam = false;
+      toast('Camera blocked — audio only');
+    } catch (e2) {
+      $('videoPanel').hidden = true;
+      toast(e2 && e2.name === 'NotFoundError'
+        ? 'No camera or microphone on this device'
+        : 'Camera and microphone permission is needed');
+      return;
+    }
+  }
+  vid.on = true;
+  vid.mic = true;
+  $('camBtn').classList.toggle('off', !vid.cam);
+  $('micBtn').classList.remove('off');
+  $('videoStatus').textContent = 'Live video';
+  layoutTiles();
+  send({ t: 'video', on: true });
+  syncVideo();
+}
+
+function stopVideo() {
+  if (vid.on) send({ t: 'video', on: false });
+  for (const p of vid.peers.values()) { try { p.pc.close(); } catch {} }
+  vid.peers.clear();
+  if (vid.stream) vid.stream.getTracks().forEach(tr => tr.stop());
+  vid.stream = null;
+  vid.on = false;
+  tiles.clear();
+  $('videoGrid').replaceChildren();
+  $('videoPanel').hidden = true;
+}
+
+$('videoBtn').addEventListener('click', () => {
+  if (!room || !room.started) { toast('Join a game to start video'); return; }
+  startVideo();
+});
+$('videoClose').addEventListener('click', stopVideo);
+
+$('micBtn').addEventListener('click', () => {
+  if (!vid.stream) return;
+  vid.mic = !vid.mic;
+  vid.stream.getAudioTracks().forEach(t => { t.enabled = vid.mic; });
+  $('micBtn').classList.toggle('off', !vid.mic);
+});
+
+$('camBtn').addEventListener('click', () => {
+  if (!vid.stream) return;
+  const tracks = vid.stream.getVideoTracks();
+  if (!tracks.length) { toast('No camera on this device'); return; }
+  vid.cam = !vid.cam;
+  tracks.forEach(t => { t.enabled = vid.cam; });
+  $('camBtn').classList.toggle('off', !vid.cam);
+});
+
 
 /* ---------------- boot ---------------- */
 function boot() {

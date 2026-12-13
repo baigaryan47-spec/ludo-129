@@ -210,6 +210,7 @@ function newRoom(code) {
     sixes: 0,
     log: [],
     chat: [],
+    videoSeats: [],
     deadline: null,
     timer: null,
     idle: 0
@@ -416,6 +417,7 @@ function publicRoom(room, you) {
     }),
     log: room.log.slice(-6),
     chat: room.chat.slice(-60),
+    videoSeats: room.videoSeats.slice(),
     moves: room.phase === 'moving' ? room.moves : []
   };
 }
@@ -459,7 +461,10 @@ wss.on('connection', ws => {
     const room = rooms.get(meta.roomCode);
     if (!room) return;
     const p = room.players[meta.seat];
-    if (p) p.connected = false;
+    if (p) {
+      p.connected = false;
+      room.videoSeats = room.videoSeats.filter(x => x !== p.seat);
+    }
     broadcast(room);
   });
 });
@@ -598,6 +603,7 @@ function handle(ws, meta, msg) {
     if (p) {
       pushLog(room, `${p.name} left the room`);
       // free the seat if the game has not started, otherwise mark offline
+      room.videoSeats = room.videoSeats.filter(x => x !== meta.seat);
       if (!room.started) room.players[meta.seat] = null;
       else p.connected = false;
     }
@@ -665,6 +671,28 @@ function handle(ws, meta, msg) {
     if (room.chat.length > 100) room.chat.shift();
     pushAll(room);
     broadcast(room);
+    return;
+  }
+
+  if (msg.t === 'video') {
+    if (!room.players[meta.seat]) return;
+    const on = !!msg.on;
+    const set = new Set(room.videoSeats);
+    if (on) set.add(meta.seat); else set.delete(meta.seat);
+    room.videoSeats = [...set].sort((a, b) => a - b);
+    broadcast(room);
+    return;
+  }
+
+  if (msg.t === 'rtc') {
+    if (!room.players[meta.seat]) return;
+    const target = room.players[Number(msg.to)];
+    if (!target) return;
+    for (const [sock, m] of sockets) {
+      if (m.roomCode === room.code && m.seat === target.seat && sock.readyState === 1) {
+        sock.send(JSON.stringify({ t: 'rtc', from: meta.seat, kind: msg.kind, data: msg.data }));
+      }
+    }
     return;
   }
 
@@ -780,6 +808,15 @@ const PUBLIC = path.join(__dirname, 'public');
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
+
+  if (url.pathname === '/rtc.json') {
+    const ice = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }];
+    if (process.env.TURN_URL) {
+      ice.push({ urls: process.env.TURN_URL, username: process.env.TURN_USER || '', credential: process.env.TURN_PASS || '' });
+    }
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' });
+    return res.end(JSON.stringify({ iceServers: ice }));
+  }
 
   if (url.pathname === '/qr.svg') {
     const text = (url.searchParams.get('text') || 'https://genspark.ai').slice(0, 300);
