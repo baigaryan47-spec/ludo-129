@@ -1423,3 +1423,22 @@ body {
 }
 .office-room-main { display: flex; flex-direction: column; gap: 2px; flex: 1; }
 .office-room-main b { color: #17324e; letter-spacing: .08em; }
+
+/* ---------- in-app back / forward ---------- */
+.nav-arrows {
+  position: fixed; z-index: 40;
+  left: max(10px, env(safe-area-inset-left));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  display: flex; gap: 8px;
+}
+.nav-arrows[hidden] { display: none; }
+.nav-arrow {
+  width: 42px; height: 42px; border-radius: 50%;
+  border: 1px solid rgba(255,206,92,.35);
+  background: rgba(20,1,17,.72);
+  color: #ffd98a; font-size: 15px; font-weight: 800;
+  backdrop-filter: blur(8px); cursor: pointer;
+  box-shadow: 0 6px 16px -8px #000;
+}
+.nav-arrow:disabled { opacity: .35; }
+.nav-arrow:active { transform: scale(.94); }

@@ -201,10 +201,46 @@ function renderDice() {
 }
 
 /* ---------------- layout ---------------- */
-function show(id) {
+const navStack = [];
+let navIndex = -1;
+
+function show(id, fromNav) {
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
+  if (!fromNav) {
+    if (navIndex < 0 || navStack[navIndex] !== id) {
+      navStack.splice(navIndex + 1);
+      navStack.push(id);
+      if (navStack.length > 40) navStack.shift();
+      navIndex = navStack.length - 1;
+    }
+  }
+  paintNav(id);
   requestAnimationFrame(fitBoard);
 }
+
+function paintNav(id) {
+  const bar = document.getElementById('navArrows');
+  if (!bar) return;
+  bar.hidden = (id === 'screen-login');
+  const back = document.getElementById('navBack');
+  const fwd = document.getElementById('navFwd');
+  if (back) back.disabled = navIndex <= 0;
+  if (fwd) fwd.disabled = navIndex >= navStack.length - 1;
+}
+
+function navGo(step) {
+  const nextIndex = navIndex + step;
+  if (nextIndex < 0 || nextIndex >= navStack.length) return;
+  navIndex = nextIndex;
+  show(navStack[navIndex], true);
+}
+
+(function setupNav() {
+  const back = document.getElementById('navBack');
+  const fwd = document.getElementById('navFwd');
+  if (back) back.addEventListener('click', () => navGo(-1));
+  if (fwd) fwd.addEventListener('click', () => navGo(1));
+})();
 
 let resizeQueued = false;
 window.addEventListener('resize', () => {
