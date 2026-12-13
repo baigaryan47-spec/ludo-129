@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "AR 129 Ludo Time",
-  "short_name": "AR129 Ludo",
-  "description": "AR 129 Ludo Time — live Ludo with friends: 4-player rooms, coins, gifts and voice rooms.",
+  "name": "AR 129 Live Ludo",
+  "short_name": "AR 129",
+  "description": "AR 129 Live Ludo — live Ludo with friends: 4-player rooms, coins, gifts and voice rooms.",
   "start_url": "/?src=pwa",
   "scope": "/",
   "display": "standalone",

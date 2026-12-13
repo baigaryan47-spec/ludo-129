@@ -1223,3 +1223,123 @@ body {
 }
 .btn-ghost { background: rgba(60,6,14,.5); border-color: #b8394a; color: #fff6f4; }
 .section-title { color: #ffcf9a; }
+
+/* ================= HIS LOGO THEME: magenta + gold ================= */
+:root {
+  --bg: #6d0359;
+  --bg2: #8a0470;
+  --card: #9d1284;
+  --card2: #b81a9a;
+  --line: #d94fc0;
+  --text: #fff7fd;
+  --muted: #ffc9f2;
+}
+body {
+  background:
+    radial-gradient(130% 85% at 50% -12%, #ff35d4 0%, #d00bb0 30%, #8d0472 62%, #4b013d 100%) fixed,
+    #4b013d;
+}
+.pt-head {
+  background: linear-gradient(180deg, rgba(80,2,66,.96), rgba(80,2,66,.55));
+  border-bottom: 1px solid rgba(255,215,120,.22);
+}
+.brand-logo {
+  display: block;
+  width: min(72%, 300px);
+  height: auto;
+  margin: 0 auto 4px;
+  /* fade the logo's own square edge into the page */
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 58%, rgba(0,0,0,.85) 68%, transparent 78%);
+  mask-image: radial-gradient(circle at 50% 50%, #000 58%, rgba(0,0,0,.85) 68%, transparent 78%);
+  filter: drop-shadow(0 10px 26px rgba(0,0,0,.35)) drop-shadow(0 0 34px rgba(255,214,90,.3));
+}
+.field input {
+  background: linear-gradient(180deg, #5f034e, #7d0368);
+  border: 1px solid #d94fc0;
+  color: #fff;
+}
+.field input::placeholder { color: #f0a8e2; }
+.tile {
+  background: linear-gradient(165deg, #c01ba4, #8e0e75);
+  box-shadow: 0 3px 0 rgba(60,1,50,.7), 0 12px 20px -10px rgba(0,0,0,.9),
+    inset 0 2px 0 rgba(255,255,255,.24), inset 0 -4px 0 rgba(0,0,0,.25);
+}
+.tile.ludo {
+  background: linear-gradient(100deg, #ffd35c, #ffb02e 50%, #e58b0f);
+  color: #3a1d00;
+  box-shadow: 0 3px 0 #9c5c05, 0 18px 30px -12px rgba(255,190,60,.8),
+    inset 0 2px 0 rgba(255,255,255,.6), inset 0 -5px 0 rgba(0,0,0,.18);
+}
+.tile.ludo .tile-sub { color: rgba(58,29,0,.75); }
+.quick {
+  background: linear-gradient(180deg, #a7148c, #7c0d66);
+  box-shadow: 0 2px 0 rgba(50,1,42,.85), 0 10px 18px -10px #000,
+    inset 0 1px 0 rgba(255,255,255,.18), inset 0 -3px 0 rgba(0,0,0,.3);
+}
+.quick, .quick .q-label { color: #fff7fd; }
+.seat-list li {
+  background: linear-gradient(180deg, #a7148c, #7c0d66);
+  box-shadow: 0 2px 0 rgba(50,1,42,.7), 0 8px 14px -10px #000, inset 0 1px 0 rgba(255,255,255,.14);
+}
+.install-btn { background: linear-gradient(160deg, #b0189a, #7c0d66); border-color: #d94fc0; }
+.btn-ghost { background: rgba(60,1,50,.5); border-color: #d94fc0; color: #fff7fd; }
+.section-title { color: #ffd98a; }
+.cur { background: rgba(60,1,50,.5); }
+
+/* ================= BLACK + GOLD theme (his logo on black) ================= */
+:root {
+  --bg: #0a0209;
+  --bg2: #170014;
+  --card: #1d0319;
+  --card2: #2b0526;
+  --line: #5a0b4c;
+  --text: #fff8fd;
+  --muted: #d9a9cf;
+}
+body {
+  background:
+    radial-gradient(120% 70% at 50% -8%, #4a0040 0%, #260020 32%, #0b0009 68%, #040003 100%) fixed,
+    #040003;
+}
+.pt-head {
+  background: linear-gradient(180deg, rgba(8,1,7,.96), rgba(8,1,7,.5));
+  border-bottom: 1px solid rgba(255,206,92,.2);
+}
+.field input {
+  background: linear-gradient(180deg, #180216, #26041f);
+  border: 1px solid #5a0b4c;
+  color: #fff8fd;
+}
+.field input:focus { border-color: #ffcf5c; box-shadow: inset 0 3px 8px rgba(0,0,0,.6), 0 0 0 3px rgba(255,207,92,.22); }
+.field input::placeholder { color: #a2739a; }
+.tile {
+  background: linear-gradient(165deg, #2c0426, #1a0217);
+  box-shadow: 0 3px 0 #000, 0 12px 22px -10px rgba(0,0,0,1),
+    inset 0 1px 0 rgba(255,255,255,.1), inset 0 -4px 0 rgba(0,0,0,.5);
+  border: 1px solid rgba(255,206,92,.14);
+}
+.tile.ludo {
+  background: linear-gradient(100deg, #ffd35c, #ffb02e 50%, #e08a0c);
+  color: #381c00;
+  border: 0;
+  box-shadow: 0 3px 0 #96580a, 0 20px 34px -12px rgba(255,190,60,.55),
+    inset 0 2px 0 rgba(255,255,255,.65), inset 0 -5px 0 rgba(0,0,0,.18);
+}
+.tile.ludo .tile-sub { color: rgba(56,28,0,.75); }
+.quick {
+  background: linear-gradient(180deg, #26041f, #170213);
+  border: 1px solid rgba(255,206,92,.14);
+  box-shadow: 0 2px 0 #000, 0 10px 18px -10px #000,
+    inset 0 1px 0 rgba(255,255,255,.08), inset 0 -3px 0 rgba(0,0,0,.5);
+}
+.quick, .quick .q-label { color: #fff8fd; }
+.seat-list li {
+  background: linear-gradient(180deg, #24031e, #160212);
+  border-color: rgba(255,206,92,.16);
+  box-shadow: 0 2px 0 #000, 0 8px 14px -10px #000, inset 0 1px 0 rgba(255,255,255,.08);
+}
+.install-btn { background: linear-gradient(160deg, #26041f, #150111); border-color: rgba(255,206,92,.28); }
+.btn-ghost { background: rgba(20,1,17,.6); border-color: rgba(255,206,92,.28); color: #fff8fd; }
+.section-title { color: #ffd98a; }
+.cur { background: rgba(20,1,17,.6); }
+.tagline { color: #d9a9cf; }
