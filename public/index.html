@@ -34,6 +34,7 @@
       </form>
 
       <p class="hint" id="loginHint">New username? The same form creates your account.</p>
+      <p class="hint"><button class="linkbtn" id="forgotBtn" type="button">Forgot password?</button></p>
       <p class="hint error" id="authError" hidden></p>
     </div>
   </section>
@@ -175,6 +176,56 @@
     </div>
   </div>
 
+  <!-- email verification -->
+  <div class="modal" id="emailModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>Email and code</span>
+        <button class="icon-btn" data-close="emailModal">✕</button>
+      </div>
+      <label class="field">
+        <span>Your email</span>
+        <input id="emailInput" type="email" placeholder="name@gmail.com" autocapitalize="none" spellcheck="false">
+      </label>
+      <button class="btn btn-primary btn-lg" id="emailSend">Send code</button>
+      <div id="emailStep2" hidden>
+        <label class="field" style="margin-top:12px">
+          <span>Code from the email</span>
+          <input id="emailCode" type="text" inputmode="numeric" maxlength="6" placeholder="123456">
+        </label>
+        <button class="btn btn-primary btn-lg" id="emailVerify">Verify</button>
+      </div>
+      <p class="hint" id="emailStatus"></p>
+    </div>
+  </div>
+
+  <!-- password reset -->
+  <div class="modal" id="resetModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>Forgot password</span>
+        <button class="icon-btn" data-close="resetModal">✕</button>
+      </div>
+      <label class="field">
+        <span>Username</span>
+        <input id="resetUser" type="text" placeholder="your username" autocapitalize="none" spellcheck="false">
+      </label>
+      <button class="btn btn-primary btn-lg" id="resetSend">Send code to my email</button>
+      <div id="resetStep2" hidden>
+        <label class="field" style="margin-top:12px">
+          <span>Code from the email</span>
+          <input id="resetCode" type="text" inputmode="numeric" maxlength="6" placeholder="123456">
+        </label>
+        <label class="field">
+          <span>New password</span>
+          <input id="resetPass" type="password" placeholder="new password">
+        </label>
+        <button class="btn btn-primary btn-lg" id="resetDo">Set new password</button>
+      </div>
+      <p class="hint" id="resetStatus"></p>
+    </div>
+  </div>
+
   <!-- live video -->
   <div class="video-panel" id="videoPanel" hidden>
     <div class="video-head">
@@ -196,6 +247,7 @@
         <button class="icon-btn" data-close="accountModal">✕</button>
       </div>
       <div class="acct" id="acctBody"></div>
+      <button class="btn btn-primary btn-lg" id="verifyEmailBtn" style="margin-top:14px">Add or verify email</button>
       <button class="btn btn-ghost btn-lg" id="switchAccount" style="margin-top:14px;color:#17324e;border-color:#b9cee2">Switch account</button>
       <p class="hint">Switching signs you out on this phone.</p>
     </div>

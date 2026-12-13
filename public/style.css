@@ -84,7 +84,7 @@ body { -webkit-text-size-adjust: 100%; }
 .field { display: block; margin-bottom: 16px; }
 .field > span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 7px; }
 
-input[type="text"], input[type="password"] {
+input[type="text"], input[type="password"], input[type="email"] {
   width: 100%;
   padding: 14px 16px;
   border-radius: 13px;
@@ -860,3 +860,23 @@ input::placeholder { color: #5c7590; }
 }
 .vtile.self .vname { background: rgba(255,207,92,.85); color: #2a1a00; font-weight: 700; }
 .vtile.waiting .vph { opacity: .45; }
+
+.linkbtn {
+  background: none;
+  border: 0;
+  color: var(--gold);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  text-decoration: underline;
+  padding: 6px;
+}
+
+.modal-card input[type="text"],
+.modal-card input[type="email"],
+.modal-card input[type="password"] {
+  background: #fff;
+  color: #12243a;
+  border: 1.5px solid #c3d5e6;
+}
+.modal-card input::placeholder { color: #90a8bf; }

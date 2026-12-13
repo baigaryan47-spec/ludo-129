@@ -10,6 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const QRCode = require('qrcode');
+const nodemailer = require('nodemailer');
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 4173;
 const DATA_DIR = path.join(__dirname, 'data');
@@ -100,6 +101,57 @@ function saveUsers() {
 }
 
 const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
+
+/* one-time codes: email addresses are verified and passwords reset with them */
+const SMTP_PORT = Number(process.env.SMTP_PORT || 465);
+const OTP_DEV = process.env.OTP_DEV === '1';
+const OTP_TTL = 5 * 60 * 1000;
+const otps = new Map();          // key -> { hash, exp, tries, purpose }
+const pendingEmail = new Map();  // username -> email awaiting verification
+
+let mailer = null;
+if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+  mailer = nodemailer.createTransport({
+    host: process.env.SMTP_HOST,
+    port: SMTP_PORT,
+    secure: SMTP_PORT === 465,
+    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
+  });
+}
+
+const emailOk = e => /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(String(e || '').trim());
+const maskEmail = e => String(e || '').replace(/^(.).*(@.*)$/, '$1•••$2');
+
+function makeOtp(key, purpose) {
+  const code = String(crypto.randomInt(100000, 1000000));
+  otps.set(key, { hash: hashPw(code, key), exp: Date.now() + OTP_TTL, tries: 0, purpose });
+  return code;
+}
+
+async function deliverCode(to, code, purpose) {
+  const subject = purpose === 'reset' ? 'Reset your Ludo password' : 'Verify your Ludo email';
+  const body = `Your Ludo code is ${code}. It expires in 5 minutes. If you did not ask for it, ignore this email.`;
+  if (mailer) {
+    await mailer.sendMail({ from: process.env.SMTP_FROM || process.env.SMTP_USER, to, subject, text: body });
+    return true;
+  }
+  if (OTP_DEV) {
+    console.log('[OTP-DEV]', to, code);
+    return true;
+  }
+  return false;
+}
+
+function checkCode(key, code) {
+  const rec = otps.get(key);
+  if (!rec) return 'expired';
+  if (Date.now() > rec.exp) { otps.delete(key); return 'expired'; }
+  if (rec.tries >= 5) { otps.delete(key); return 'too-many'; }
+  rec.tries += 1;
+  if (hashPw(String(code || '').trim(), key) !== rec.hash) return 'wrong';
+  otps.delete(key);
+  return 'ok';
+}
 const sessions = new Map();   // sessionId -> username key
 
 // accounts that get the owner/VIP treatment (first login seeds 1,000,000 coins)
@@ -126,6 +178,8 @@ function createUser(displayName, key) {
     blockedUntil: 0,
     gifts: {},
     giftsSent: 0,
+    email: null,
+    emailVerified: false,
     freeClaimAt: 0,
     streak: 0,
     lastClaim: null,
@@ -152,6 +206,8 @@ function publicUser(key) {
     gifts: u.gifts || {},
     giftsTotal: Object.values(u.gifts || {}).reduce((a, b) => a + b, 0),
     giftsSent: u.giftsSent || 0,
+    email: u.email || null,
+    emailVerified: !!u.emailVerified,
     freeReadyIn: Math.max(0, (u.freeClaimAt || 0) + FREE_COINS_MS - Date.now()),
     freeAmount: FREE_COINS,
     wins: u.wins || 0,
@@ -447,11 +503,10 @@ wss.on('connection', ws => {
     try { msg = JSON.parse(raw.toString()); } catch { return; }
     if (!msg || typeof msg.t !== 'string') return;
     const meta = sockets.get(ws);
-    try { handle(ws, meta, msg); }
-    catch (err) {
+    Promise.resolve(handle(ws, meta, msg)).catch(err => {
       console.error('handler error', err);
       send(ws, { t: 'error', message: 'Something went wrong — try again' });
-    }
+    });
   });
 
   ws.on('close', () => {
@@ -475,7 +530,7 @@ function authed(ws, meta) {
   return false;
 }
 
-function handle(ws, meta, msg) {
+async function handle(ws, meta, msg) {
   /* ---- account ---- */
   if (msg.t === 'login' || msg.t === 'register') {
     const rawName = String(msg.username || '').trim();
@@ -525,6 +580,63 @@ function handle(ws, meta, msg) {
   if (msg.t === 'logout') {
     meta.user = null;
     return;
+  }
+
+  if (msg.t === 'setemail') {
+    if (!authed(ws, meta)) return;
+    const email = String(msg.email || '').trim().toLowerCase();
+    if (!emailOk(email)) return send(ws, { t: 'error', message: 'That does not look like an email address' });
+    const code = makeOtp('email:' + meta.user, 'verify');
+    const sent = await deliverCode(email, code, 'verify');
+    if (!sent) return send(ws, { t: 'otpFail', message: 'Email sending is not set up on this server yet' });
+    pendingEmail.set(meta.user, email);
+    return send(ws, { t: 'otpSent', purpose: 'verify', hint: maskEmail(email) });
+  }
+
+  if (msg.t === 'verifyOtp') {
+    if (!authed(ws, meta)) return;
+    const state = checkCode('email:' + meta.user, msg.code);
+    if (state !== 'ok') {
+      const why = state === 'wrong' ? 'That code is not right' : state === 'too-many' ? 'Too many tries — ask for a new code' : 'The code expired — ask for a new one';
+      return send(ws, { t: 'otpFail', message: why });
+    }
+    const email = pendingEmail.get(meta.user);
+    if (!email) return send(ws, { t: 'otpFail', message: 'Ask for a code first' });
+    users[meta.user].email = email;
+    users[meta.user].emailVerified = true;
+    pendingEmail.delete(meta.user);
+    saveUsers();
+    pushProfile(meta.user);
+    return send(ws, { t: 'otpOk', purpose: 'verify' });
+  }
+
+  if (msg.t === 'forgot') {
+    const key = String(msg.username || '').trim().toLowerCase();
+    const u = users[key];
+    if (!u || !u.emailVerified || !u.email) {
+      return send(ws, { t: 'otpFail', message: 'This username has no verified email — ask support from Help line' });
+    }
+    const code = makeOtp('reset:' + key, 'reset');
+    const sent = await deliverCode(u.email, code, 'reset');
+    if (!sent) return send(ws, { t: 'otpFail', message: 'Email sending is not set up on this server yet' });
+    return send(ws, { t: 'otpSent', purpose: 'reset', hint: maskEmail(u.email) });
+  }
+
+  if (msg.t === 'resetPassword') {
+    const key = String(msg.username || '').trim().toLowerCase();
+    const u = users[key];
+    if (!u || !u.emailVerified) return send(ws, { t: 'otpFail', message: 'No verified email on that account' });
+    const state = checkCode('reset:' + key, msg.code);
+    if (state !== 'ok') {
+      const why = state === 'wrong' ? 'That code is not right' : state === 'too-many' ? 'Too many tries — ask for a new code' : 'The code expired — ask for a new one';
+      return send(ws, { t: 'otpFail', message: why });
+    }
+    const pw = String(msg.password || '');
+    if (pw.length < 4 || pw.length > 40) return send(ws, { t: 'otpFail', message: 'Password must be at least 4 characters' });
+    u.salt = crypto.randomBytes(16).toString('hex');
+    u.hash = hashPw(pw, u.salt);
+    saveUsers();
+    return send(ws, { t: 'otpOk', purpose: 'reset' });
   }
 
   if (msg.t === 'me') {

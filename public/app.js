@@ -47,6 +47,7 @@ let roomCode = null;
 let me = null;            // { username, coins }
 let session = localStorage.getItem('ludo_session') || null;
 let chatSeen = 0;
+let otpContext = 'email';
 let reconnectDelay = 800;
 let pendingRoom = null;
 
@@ -477,6 +478,32 @@ function connect() {
         }
         break;
       }
+      case 'otpSent':
+        if (otpContext === 'email') {
+          $('emailStep2').hidden = false;
+          $('emailStatus').textContent = `Code sent to ${msg.hint}. It works for 5 minutes.`;
+        } else {
+          $('resetStep2').hidden = false;
+          $('resetStatus').textContent = `Code sent to ${msg.hint}. It works for 5 minutes.`;
+        }
+        break;
+      case 'otpOk':
+        if (msg.purpose === 'verify') {
+          toast('Email verified ✓');
+          $('emailModal').hidden = true;
+          $('emailCode').value = '';
+        } else {
+          toast('Password changed — sign in with the new one');
+          $('resetModal').hidden = true;
+          $('resetCode').value = '';
+          $('resetPass').value = '';
+          $('passInput').value = '';
+        }
+        break;
+      case 'otpFail':
+        if (otpContext === 'email') $('emailStatus').textContent = msg.message;
+        else $('resetStatus').textContent = msg.message;
+        break;
       case 'profile':
         me = msg.user;
         me.freeReadyAt = msg.user.freeReadyIn > 0 ? Date.now() + msg.user.freeReadyIn : 0;
@@ -549,6 +576,7 @@ $('avatar').addEventListener('click', () => {
     ['Diamonds', fmt(me.diamonds)],
     ['Gifts received', fmt(me.giftsTotal || 0)],
     ['Games won', fmt(me.wins || 0) + ' / ' + fmt(me.games || 0)],
+    ['Email', me.email ? me.email + (me.emailVerified ? ' ✓' : ' (not verified)') : 'not added'],
     ['Status', me.vip ? 'VIP ' + (me.vipLevel || 1) : 'Player']
   ];
   const body = $('acctBody');
@@ -560,6 +588,53 @@ $('avatar').addEventListener('click', () => {
     body.appendChild(row);
   });
   $('accountModal').hidden = false;
+});
+
+$('verifyEmailBtn').addEventListener('click', () => {
+  $('accountModal').hidden = true;
+  $('emailInput').value = (me && me.email) || '';
+  $('emailStep2').hidden = true;
+  $('emailStatus').textContent = 'We send a 6-digit code to this address.';
+  $('emailModal').hidden = false;
+});
+
+$('emailSend').addEventListener('click', () => {
+  const email = $('emailInput').value.trim();
+  if (!email) { $('emailStatus').textContent = 'Write your email first.'; return; }
+  otpContext = 'email';
+  $('emailStatus').textContent = 'Sending…';
+  send({ t: 'setemail', email });
+});
+
+$('emailVerify').addEventListener('click', () => {
+  const code = $('emailCode').value.trim();
+  if (!code) { $('emailStatus').textContent = 'Write the code from the email.'; return; }
+  otpContext = 'email';
+  send({ t: 'verifyOtp', code });
+});
+
+$('forgotBtn').addEventListener('click', () => {
+  $('resetStep2').hidden = true;
+  $('resetStatus').textContent = 'We send a code to the email saved on your account.';
+  $('resetModal').hidden = false;
+});
+
+$('resetSend').addEventListener('click', () => {
+  const username = $('resetUser').value.trim();
+  if (!username) { $('resetStatus').textContent = 'Write your username.'; return; }
+  otpContext = 'reset';
+  $('resetStatus').textContent = 'Sending…';
+  send({ t: 'forgot', username });
+});
+
+$('resetDo').addEventListener('click', () => {
+  otpContext = 'reset';
+  send({
+    t: 'resetPassword',
+    username: $('resetUser').value.trim(),
+    code: $('resetCode').value.trim(),
+    password: $('resetPass').value
+  });
 });
 
 $('switchAccount').addEventListener('click', () => {
