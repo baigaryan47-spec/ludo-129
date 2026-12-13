@@ -85,7 +85,9 @@ const PACKAGES = [
   { id: 'p4', coins: 50000, bonus: 10000, price: 4000 },
   { id: 'p5', coins: 100000, bonus: 30000, price: 7500 }
 ];
-const PAY_NUMBER = process.env.PAY_NUMBER || '03446254129';
+const PAY_NUMBERS = (process.env.PAY_NUMBERS || '0344 6254 129 (JazzCash), 0318 2054 129 (Easypaisa)')
+  .split(',').map(x => x.trim()).filter(Boolean);
+const PAY_NUMBER = PAY_NUMBERS[0];
 
 const COIN_WIN = 50;
 const COIN_HOME = 10;
@@ -766,7 +768,7 @@ async function handle(ws, meta, msg) {
   if (msg.t === 'store') {
     if (!authed(ws, meta)) return;
     const mine = topups.filter(t => t.user === meta.user).slice(-10).reverse();
-    return send(ws, { t: 'store', packages: PACKAGES, payNumber: PAY_NUMBER, mine });
+    return send(ws, { t: 'store', packages: PACKAGES, payNumber: PAY_NUMBER, payNumbers: PAY_NUMBERS, mine });
   }
 
   if (msg.t === 'topupRequest') {

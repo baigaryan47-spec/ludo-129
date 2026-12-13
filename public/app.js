@@ -1134,6 +1134,17 @@ $('camBtn').addEventListener('click', () => {
 /* ---------------- coin store ---------------- */
 function renderStore(msg) {
   $('payNum').textContent = msg.payNumber || '';
+  const alt = $('payAlt');
+  if (alt) {
+    alt.replaceChildren();
+    (msg.payNumbers || []).forEach(n => {
+      const d = el('div');
+      const m = n.match(/^(.*?)\((.+)\)$/);
+      if (m) { d.appendChild(el('b', '', m[2].trim() + ': ')); d.appendChild(document.createTextNode(m[1].trim())); }
+      else d.textContent = n;
+      alt.appendChild(d);
+    });
+  }
   $('payQr').src = `/qr.svg?text=${encodeURIComponent('JazzCash/Easypaisa ' + (msg.payNumber || ''))}`;
   if (!pickedPack && PACKS.length) pickedPack = PACKS[0].id;
   const grid = $('packGrid');

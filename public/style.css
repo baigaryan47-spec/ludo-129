@@ -1017,3 +1017,6 @@ input::placeholder { color: #5c7590; }
 .areq b { color: #12243a; }
 .areq .row2 { display: flex; gap: 8px; margin-top: 8px; }
 .areq .row2 .btn { flex: 1; padding: 9px; font-size: 13px; }
+
+.pay-alt { font-size: 12px; color: #4a6884; margin-bottom: 8px; }
+.pay-alt b { color: #12243a; }
