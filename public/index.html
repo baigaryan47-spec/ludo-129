@@ -19,6 +19,8 @@
         <p class="tagline">Play online with friends</p>
       </div>
 
+      <p class="eyebrow" style="margin-bottom:10px">SIGN IN · OR CREATE YOUR ACCOUNT</p>
+
       <form id="loginForm" autocomplete="on">
         <label class="field">
           <span>Username</span>
@@ -40,7 +42,7 @@
   <section class="screen" id="screen-home">
     <div class="portal">
       <header class="pt-head">
-        <div class="avatar" id="avatar">L</div>
+        <button class="avatar" id="avatar" aria-label="Account">L</button>
         <div class="currencies">
           <span class="cur coin">🪙 <b id="coinBal">0</b></span>
           <span class="cur gem">💎 <b id="gemBal">0</b></span>
@@ -169,6 +171,19 @@
       <div class="daily-grid" id="dailyGrid"></div>
       <p class="hint" id="dailyStatus"></p>
       <button class="btn btn-primary btn-lg" id="claimBtn">Claim today's bonus</button>
+    </div>
+  </div>
+
+  <!-- account -->
+  <div class="modal" id="accountModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>Your account</span>
+        <button class="icon-btn" data-close="accountModal">✕</button>
+      </div>
+      <div class="acct" id="acctBody"></div>
+      <button class="btn btn-ghost btn-lg" id="switchAccount" style="margin-top:14px;color:#17324e;border-color:#b9cee2">Switch account</button>
+      <p class="hint">Switching signs you out on this phone.</p>
     </div>
   </div>
 

@@ -536,7 +536,8 @@ input::placeholder { color: #5c7590; }
 }
 
 /* ---------------- portal home ---------------- */
-#screen-home { overflow-y: auto; }
+#screen-home, #screen-login { overflow-y: auto; }
+#screen-login { justify-content: center; }
 
 .portal {
   width: 100%;
@@ -548,6 +549,9 @@ input::placeholder { color: #5c7590; }
 .pt-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 
 .avatar {
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
   width: 42px; height: 42px;
   border-radius: 50%;
   background: linear-gradient(160deg, #ffd772, #d99a1f);
@@ -769,3 +773,8 @@ input::placeholder { color: #5c7590; }
 .gift .g-name { font-size: 11px; font-weight: 700; display: block; margin-top: 2px; }
 .gift .g-price { font-size: 11px; color: #a4761a; font-weight: 800; display: block; }
 .gift.poor { opacity: .45; }
+
+.acct { display: grid; gap: 8px; }
+.acct-row { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; color: #24486b; }
+.acct-row b { color: #12243a; }
+.acct-name { font-size: 20px; font-weight: 800; color: #12243a; text-align: center; margin: 2px 0 10px; }

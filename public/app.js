@@ -537,6 +537,39 @@ $('loginForm').addEventListener('submit', e => {
   setTimeout(() => { $('playBtn').disabled = false; }, 1200);
 });
 
+$('avatar').addEventListener('click', () => {
+  if (!me) return;
+  const rows = [
+    ['Username', me.username],
+    ['Coins', fmt(me.coins)],
+    ['Diamonds', fmt(me.diamonds)],
+    ['Gifts received', fmt(me.giftsTotal || 0)],
+    ['Games won', fmt(me.wins || 0) + ' / ' + fmt(me.games || 0)],
+    ['Status', me.vip ? 'VIP ' + (me.vipLevel || 1) : 'Player']
+  ];
+  const body = $('acctBody');
+  body.replaceChildren(el('div', 'acct-name', me.username));
+  rows.forEach(([k, v]) => {
+    const row = el('div', 'acct-row');
+    row.appendChild(el('span', '', k));
+    row.appendChild(el('b', '', String(v)));
+    body.appendChild(row);
+  });
+  $('accountModal').hidden = false;
+});
+
+$('switchAccount').addEventListener('click', () => {
+  $('accountModal').hidden = true;
+  send({ t: 'logout' });
+  session = null;
+  me = null;
+  room = null;
+  mySeat = null;
+  localStorage.removeItem('ludo_session');
+  $('passInput').value = '';
+  show('screen-login');
+});
+
 $('logoutBtn').addEventListener('click', () => {
   send({ t: 'logout' });
   session = null;
