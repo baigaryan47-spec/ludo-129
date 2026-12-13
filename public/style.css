@@ -1038,3 +1038,121 @@ input::placeholder { color: #5c7590; }
   max-width: 420px; margin: 10px auto 0;
   text-align: center; font-size: 12.5px; color: var(--muted); line-height: 1.5;
 }
+
+/* ================= 3D SKIN (login + menu) ================= */
+body {
+  background:
+    radial-gradient(140% 90% at 50% -20%, #1a3f68 0%, #0c1c31 42%, #060e1a 100%) fixed,
+    #060e1a;
+}
+
+/* ---- login: floating 3D dice + extruded wordmark ---- */
+.logo { perspective: 900px; }
+.logo-dice {
+  transform-style: preserve-3d;
+  transform: rotateX(18deg) rotateZ(-8deg);
+  background: linear-gradient(160deg, #ffffff 0%, #e8eef7 55%, #c8d6e6 100%);
+  box-shadow:
+    0 1px 0 #ffffff,
+    0 10px 18px -6px rgba(0,0,0,.85),
+    0 26px 44px -18px rgba(0,0,0,.9),
+    0 0 42px -8px rgba(255,207,92,.35),
+    inset 0 -5px 0 rgba(18,36,58,.16),
+    inset 0 3px 0 #ffffff;
+  animation: diceFloat 6.5s ease-in-out infinite;
+  will-change: transform;
+}
+.logo-dice span {
+  background: radial-gradient(circle at 35% 30%, #35557d, #0e1c2d 70%);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.35), 0 1px 1px rgba(255,255,255,.5);
+}
+@keyframes diceFloat {
+  0%, 100% { transform: rotateX(18deg) rotateZ(-8deg) translateY(0); }
+  50%      { transform: rotateX(12deg) rotateZ(-3deg) translateY(-7px); }
+}
+@media (prefers-reduced-motion: reduce) { .logo-dice { animation: none; } }
+
+.logo h1, .brand {
+  filter:
+    drop-shadow(0 4px 0 rgba(120,72,10,.55))
+    drop-shadow(0 14px 26px rgba(255,170,60,.35));
+}
+.logo.small h1 { filter: drop-shadow(0 3px 0 rgba(120,72,10,.45)); }
+.logo h1 { font-size: clamp(21px, 7.2vw, 34px); letter-spacing: -0.03em; }
+
+/* ---- login: deep fields and a solid 3D button ---- */
+.field input {
+  background: linear-gradient(180deg, #0c1a2c, #13273f);
+  border: 1px solid #2b4a6c;
+  box-shadow: inset 0 3px 8px rgba(0,0,0,.6), inset 0 -1px 0 rgba(255,255,255,.05);
+}
+.field input:focus {
+  border-color: #3f7bc4;
+  box-shadow: inset 0 3px 8px rgba(0,0,0,.55), 0 0 0 3px rgba(61,127,240,.25);
+}
+.btn-primary {
+  background: linear-gradient(180deg, #ffe08c 0%, #f5b333 52%, #d98a1c 100%);
+  box-shadow:
+    0 4px 0 #8a5a12,
+    0 14px 26px -10px rgba(255,180,60,.6),
+    inset 0 2px 0 rgba(255,255,255,.7),
+    inset 0 -3px 0 rgba(0,0,0,.15);
+  transition: transform .1s ease, box-shadow .1s ease;
+}
+.btn-primary:active {
+  transform: translateY(4px);
+  box-shadow: 0 0 0 #8a5a12, 0 6px 12px -6px rgba(255,180,60,.4), inset 0 2px 0 rgba(255,255,255,.4);
+}
+.btn { transition: transform .1s ease; }
+
+/* ---- menu: glass header, raised cards ---- */
+.pt-head {
+  position: sticky; top: 0; z-index: 6;
+  padding: 10px 0 9px;
+  background: linear-gradient(180deg, rgba(7,17,30,.96), rgba(7,17,30,.55));
+  border-bottom: 1px solid rgba(255,255,255,.07);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.avatar {
+  box-shadow:
+    0 6px 14px -4px rgba(0,0,0,.8),
+    0 2px 0 #8f6312,
+    inset 0 2px 0 rgba(255,255,255,.7),
+    inset 0 -4px 0 rgba(0,0,0,.25);
+}
+.cur {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 3px 8px -4px #000;
+}
+.tile {
+  transform-style: preserve-3d;
+  box-shadow:
+    0 3px 0 rgba(0,0,0,.45),
+    0 12px 20px -10px rgba(0,0,0,.9),
+    inset 0 2px 0 rgba(255,255,255,.16),
+    inset 0 -4px 0 rgba(0,0,0,.28);
+  transition: transform .14s ease, box-shadow .14s ease;
+}
+.tile:active { transform: translateY(3px) scale(.97); }
+.tile.ludo {
+  box-shadow:
+    0 3px 0 #a13a18,
+    0 16px 28px -12px rgba(232,84,47,.75),
+    inset 0 2px 0 rgba(255,255,255,.5),
+    inset 0 -5px 0 rgba(0,0,0,.18);
+}
+.quick {
+  background: linear-gradient(180deg, #1e3854 0%, #142741 100%);
+  box-shadow:
+    0 2px 0 rgba(0,0,0,.5),
+    0 10px 18px -10px #000,
+    inset 0 1px 0 rgba(255,255,255,.12),
+    inset 0 -3px 0 rgba(0,0,0,.3);
+  transition: transform .12s ease;
+}
+.quick:active { transform: translateY(2px); }
+.seat-list li {
+  background: linear-gradient(180deg, #1a304a, #14263c);
+  box-shadow: 0 2px 0 rgba(0,0,0,.35), 0 8px 14px -10px #000, inset 0 1px 0 rgba(255,255,255,.08);
+}
+.room-code { filter: drop-shadow(0 4px 0 rgba(120,72,10,.5)) drop-shadow(0 12px 24px rgba(255,207,92,.35)); }
