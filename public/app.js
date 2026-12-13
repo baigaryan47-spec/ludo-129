@@ -360,9 +360,15 @@ function renderLobby() {
   const startBtn = $('startBtn');
   startBtn.disabled = !isHost || count < 2;
   startBtn.textContent = isHost ? 'Start game' : 'Waiting for host';
-  $('lobbyHint').textContent = count < 2
-    ? 'At least 2 players needed. Send the invite link to your friends.'
-    : 'Everyone in? Start the game. Unfilled seats simply sit out.';
+  if (room.stake) {
+    const pot = Math.floor(room.stake * 4 * 0.9);
+    $('lobbyHint').textContent = `Entry ${fmt(room.stake)} coins each · winner takes up to ${fmt(pot)}` +
+      (count < 2 ? ' · at least 2 players needed' : '');
+  } else {
+    $('lobbyHint').textContent = count < 2
+      ? 'At least 2 players needed. Send the invite link to your friends.'
+      : 'Everyone in? Start the game. Unfilled seats simply sit out.';
+  }
 }
 
 function renderPlayers() {
@@ -806,8 +812,28 @@ $('logoutBtn').addEventListener('click', () => {
   show('screen-login');
 });
 
-$('createBtn').addEventListener('click', () => send({ t: 'create' }));
-$('ludoTile').addEventListener('click', () => send({ t: 'create' }));
+const STAKES = [0, 100, 200, 500, 1000];
+function openStakeSheet() {
+  const box = document.getElementById('stakeChoices');
+  const m = document.getElementById('stakeModal');
+  if (!box || !m) return;
+  box.replaceChildren();
+  STAKES.forEach(v => {
+    const b = el('button', 'stake-opt');
+    b.type = 'button';
+    b.appendChild(el('b', '', v ? v + ' coins' : 'Free'));
+    b.appendChild(el('span', '', v ? 'winner takes ' + Math.floor(v * 4 * 0.9) + ' with 4 players' : 'no coins, just fun'));
+    b.addEventListener('click', () => {
+      m.hidden = true;
+      send({ t: 'create', stake: v });
+    });
+    if (v > 0 && me && (me.coins || 0) < v) b.disabled = true;
+    box.appendChild(b);
+  });
+  m.hidden = false;
+}
+$('createBtn').addEventListener('click', openStakeSheet);
+$('ludoTile').addEventListener('click', openStakeSheet);
 
 function joinByCode() {
   const code = $('codeInput').value.toUpperCase().replace(/[^A-Z0-9]/g, '');

@@ -387,9 +387,11 @@ function addCoins(key, n) {
 
 const rooms = new Map();
 
-function newRoom(code) {
+function newRoom(code, stake) {
   return {
     code,
+    stake: stake || 0,
+    pot: 0,
     hostSeat: null,
     players: [null, null, null, null],
     started: false,
@@ -562,10 +564,17 @@ function applyMove(room, seat, tokenIndex) {
     room.deadline = null;
     clearTimer(room);
     addCoins(p.user, COIN_WIN);
+    let potWon = 0;
+    if (room.stake > 0 && room.pot > 0) {
+      potWon = Math.floor(room.pot * 0.9);
+      if (users[p.user]) users[p.user].coins = (users[p.user].coins || 0) + potWon;
+      room.pot = 0;
+      pushProfile(p.user);
+    }
     if (users[p.user]) { users[p.user].wins = (users[p.user].wins || 0) + 1; saveUsers(); }
     for (const q of joined(room)) if (users[q.user]) users[q.user].games = (users[q.user].games || 0) + 1;
     saveUsers();
-    pushLog(room, `${p.name} wins! (+${COIN_WIN} coins)`);
+    pushLog(room, potWon ? `${p.name} wins the table and takes ${potWon} coins!` : `${p.name} wins! (+${COIN_WIN} coins)`);
     broadcast(room);
     return;
   }
@@ -591,6 +600,8 @@ const sockets = new Map(); // ws -> { user, roomCode, seat }
 function publicRoom(room, you) {
   return {
     code: room.code,
+    stake: room.stake || 0,
+    pot: room.pot || 0,
     hostSeat: room.hostSeat,
     started: room.started,
     phase: room.phase,
@@ -1219,8 +1230,13 @@ async function handle(ws, meta, msg) {
   /* ---- rooms ---- */
   if (msg.t === 'create') {
     if (!authed(ws, meta)) return;
+    const stake = [0, 100, 200, 500, 1000].includes(Number(msg.stake)) ? Number(msg.stake) : 0;
+    const me0 = users[meta.user];
+    if (stake > 0 && me0 && (me0.coins || 0) < stake) {
+      return send(ws, { t: 'error', message: `You need ${stake} coins to open a ${stake}-coin room` });
+    }
     const code = makeCode();
-    const room = newRoom(code);
+    const room = newRoom(code, stake);
     rooms.set(code, room);
     seatPlayer(ws, meta, room);
     return;
@@ -1257,10 +1273,23 @@ async function handle(ws, meta, msg) {
     if (meta.seat !== room.hostSeat || room.started) return;
     const list = joined(room);
     if (list.length < 2) return send(ws, { t: 'error', message: 'Need at least 2 players' });
+    if (room.stake > 0) {
+      const short = list.find(p => !users[p.user] || (users[p.user].coins || 0) < room.stake);
+      if (short) {
+        return send(ws, { t: 'error', message: `${short.name} does not have ${room.stake} coins for this table` });
+      }
+      for (const p of list) {
+        users[p.user].coins -= room.stake;
+        saveUsers();
+        pushProfile(p.user);
+      }
+      room.pot = room.stake * list.length;
+    }
     room.started = true;
     room.winner = null;
     room.log = [];
     pushLog(room, 'Game started');
+    if (room.stake > 0) pushLog(room, `Entry ${room.stake} coins each — winner takes ${Math.floor(room.pot * 0.9)} coins`);
     beginTurn(room, list.map(p => p.seat).sort((a, b) => a - b)[0]);
     return;
   }
