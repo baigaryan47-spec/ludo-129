@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="theme-color" content="#0d1b2a">
+<title>Ludo — Play Online</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ============ LOGIN ============ -->
+  <section class="screen active" id="screen-login">
+    <div class="home-wrap">
+      <div class="logo">
+        <div class="logo-dice" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+        <h1>Ludo</h1>
+        <p class="tagline">Play online with friends</p>
+      </div>
+
+      <form id="loginForm" autocomplete="on">
+        <label class="field">
+          <span>Username</span>
+          <input id="userInput" type="text" maxlength="16" placeholder="e.g. rehan" autocomplete="username" autocapitalize="none" spellcheck="false">
+        </label>
+        <label class="field">
+          <span>Password</span>
+          <input id="passInput" type="password" maxlength="40" placeholder="at least 4 characters" autocomplete="current-password">
+        </label>
+        <button class="btn btn-primary btn-lg" type="submit" id="playBtn">Play</button>
+      </form>
+
+      <p class="hint" id="loginHint">New username? The same form creates your account.</p>
+      <p class="hint error" id="authError" hidden></p>
+    </div>
+  </section>
+
+  <!-- ============ HOME ============ -->
+  <section class="screen" id="screen-home">
+    <div class="portal">
+      <header class="pt-head">
+        <div class="avatar" id="avatar">L</div>
+        <div class="currencies">
+          <span class="cur coin">🪙 <b id="coinBal">0</b></span>
+          <span class="cur gem">💎 <b id="gemBal">0</b></span>
+        </div>
+        <button class="icon-btn" id="logoutBtn" title="Log out">⏻</button>
+      </header>
+
+      <div class="vip-card" id="vipCard" hidden>
+        <span class="vip-badge">VIP</span>
+        <div class="vip-text">
+          <div class="vip-title" id="vipTitle">VIP Member</div>
+          <div class="vip-sub" id="vipSub">Owner account — coins loaded</div>
+        </div>
+      </div>
+
+      <div class="section-title">Games</div>
+      <div class="tiles">
+        <button class="tile ludo" id="ludoTile">
+          <span class="tile-emoji">🎲</span>
+          <span class="tile-name">Ludo</span>
+          <span class="tile-sub">4 players · live</span>
+        </button>
+        <div class="tile locked"><span class="tile-emoji">⚪</span><span class="tile-name">Carrom</span><span class="tile-sub">soon</span></div>
+        <div class="tile locked"><span class="tile-emoji">🁫</span><span class="tile-name">Domino</span><span class="tile-sub">soon</span></div>
+        <div class="tile locked"><span class="tile-emoji">🎱</span><span class="tile-name">8 Ball</span><span class="tile-sub">soon</span></div>
+        <div class="tile locked"><span class="tile-emoji">🃏</span><span class="tile-name">10 One</span><span class="tile-sub">soon</span></div>
+        <div class="tile locked"><span class="tile-emoji">🍀</span><span class="tile-name">Lucky</span><span class="tile-sub">soon</span></div>
+      </div>
+
+      <div class="quick-row">
+        <button class="quick" id="dailyBtn">
+          <span class="q-emoji">📅</span>
+          <span class="q-label">Daily check-in</span>
+          <i class="dot" id="dailyDot" hidden></i>
+        </button>
+        <button class="quick" id="helpBtn">
+          <span class="q-emoji">🎧</span>
+          <span class="q-label">Help line</span>
+        </button>
+      </div>
+
+      <div class="play-box">
+        <button class="btn btn-primary btn-lg" id="createBtn">Create a room</button>
+        <div class="or"><span>or join with a code</span></div>
+        <div class="join-row">
+          <input id="codeInput" type="text" maxlength="5" placeholder="CODE" inputmode="latin" autocapitalize="characters" spellcheck="false">
+          <button class="btn btn-ghost" id="joinBtn">Join</button>
+        </div>
+        <p class="hint">Up to 4 players, each on their own phone.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ LOBBY ============ -->
+  <section class="screen" id="screen-lobby">
+    <div class="lobby-wrap">
+      <p class="eyebrow">ROOM CODE</p>
+      <div class="room-code" id="roomCode">—</div>
+
+      <button class="btn btn-primary" id="shareBtn">Copy invite link</button>
+
+      <p class="eyebrow" style="margin-top:26px">PLAYERS <span id="seatCount">0/4</span></p>
+      <ul class="seat-list" id="seatList"></ul>
+
+      <div class="lobby-actions">
+        <button class="btn btn-primary btn-lg" id="startBtn">Start game</button>
+        <p class="hint" id="lobbyHint">At least 2 players needed.</p>
+        <button class="btn btn-ghost btn-sm" id="leaveBtn" style="margin-top:12px;width:100%">Leave room</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ GAME ============ -->
+  <section class="screen" id="screen-game">
+    <div class="players-strip" id="playersStrip"></div>
+
+    <div class="board-outer">
+      <div class="board" id="board">
+        <div class="tokens-layer" id="tokensLayer"></div>
+      </div>
+      <div class="board-toast" id="boardToast"></div>
+    </div>
+
+    <div class="bottom-bar">
+      <button class="chat-btn" id="chatFab" aria-label="Chat">💬<span class="badge" id="chatBadge" hidden></span></button>
+      <div class="turn-info">
+        <div class="turn-name" id="turnName">—</div>
+        <div class="turn-hint" id="turnHint"></div>
+      </div>
+      <button class="dice" id="diceBtn" aria-label="Roll dice"><div class="pips" id="pips"></div></button>
+    </div>
+
+    <div class="log-line"><span class="room-tag" id="roomTag">—</span><span id="logLine"></span></div>
+  </section>
+
+  <div class="chat-panel" id="chatPanel">
+    <div class="chat-head">
+      <span>Room chat</span>
+      <div style="display:flex;align-items:center;gap:6px">
+        <button class="btn btn-ghost btn-sm" id="leaveBtnGame">Leave</button>
+        <button class="icon-btn" id="chatClose">✕</button>
+      </div>
+    </div>
+    <div class="chat-body" id="chatBody"></div>
+    <form class="chat-form" id="chatForm">
+      <input id="chatInput" type="text" maxlength="200" placeholder="Message…" autocomplete="off">
+      <button class="btn btn-primary btn-sm" type="submit">Send</button>
+    </form>
+  </div>
+
+  <!-- daily check-in -->
+  <div class="modal" id="dailyModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>Daily check-in</span>
+        <button class="icon-btn" data-close="dailyModal">✕</button>
+      </div>
+      <div class="daily-grid" id="dailyGrid"></div>
+      <p class="hint" id="dailyStatus"></p>
+      <button class="btn btn-primary btn-lg" id="claimBtn">Claim today's bonus</button>
+    </div>
+  </div>
+
+  <!-- help -->
+  <div class="modal" id="helpModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>Help line</span>
+        <button class="icon-btn" data-close="helpModal">✕</button>
+      </div>
+      <div class="help-qr">
+        <img id="qrImg" alt="QR code" width="180" height="180">
+        <p class="hint">Scan to open Ludo on another phone.</p>
+      </div>
+      <label class="field">
+        <span>Your problem</span>
+        <textarea id="supportText" rows="3" maxlength="600" placeholder="Write what went wrong…"></textarea>
+      </label>
+      <button class="btn btn-primary btn-lg" id="supportSend">Send to support</button>
+      <p class="hint" id="supportStatus"></p>
+      <p class="hint">Fair play: bad language in chat gets a warning, then a 24-hour chat block.</p>
+    </div>
+  </div>
+
+  <div class="gameover" id="gameover" hidden>
+    <div class="gameover-card">
+      <div class="trophy">🏆</div>
+      <h2 id="winnerName">—</h2>
+      <p>wins the game!</p>
+      <div class="coin-line" id="winnerCoins"></div>
+      <button class="btn btn-primary btn-lg" id="rematchBtn">Play again</button>
+      <p class="hint" id="rematchHint">Only the host can start a new game.</p>
+      <button class="btn btn-ghost btn-sm" id="backHomeBtn" style="margin-top:10px;width:100%">Back to home</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>

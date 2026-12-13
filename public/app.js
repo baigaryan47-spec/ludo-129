@@ -1,0 +1,676 @@
+'use strict';
+
+/* ---------------- board geometry (mirrors server.js) ---------------- */
+const RING = [
+  [6, 1], [6, 2], [6, 3], [6, 4], [6, 5],
+  [5, 6], [4, 6], [3, 6], [2, 6], [1, 6], [0, 6],
+  [0, 7],
+  [0, 8], [1, 8], [2, 8], [3, 8], [4, 8], [5, 8],
+  [6, 9], [6, 10], [6, 11], [6, 12], [6, 13], [6, 14],
+  [7, 14],
+  [8, 14], [8, 13], [8, 12], [8, 11], [8, 10], [8, 9],
+  [9, 8], [10, 8], [11, 8], [12, 8], [13, 8], [14, 8],
+  [14, 7],
+  [14, 6], [13, 6], [12, 6], [11, 6], [10, 6], [9, 6],
+  [8, 5], [8, 4], [8, 3], [8, 2], [8, 1], [8, 0],
+  [7, 0],
+  [6, 0]
+];
+const START = [0, 13, 26, 39];
+const SAFE = new Set([0, 13, 26, 39, 8, 21, 34, 47]);
+const HOME_COL = [
+  [[7, 1], [7, 2], [7, 3], [7, 4], [7, 5]],
+  [[1, 7], [2, 7], [3, 7], [4, 7], [5, 7]],
+  [[7, 13], [7, 12], [7, 11], [7, 10], [7, 9]],
+  [[13, 7], [12, 7], [11, 7], [10, 7], [9, 7]]
+];
+const COLORS = ['red', 'green', 'yellow', 'blue'];
+const CORNER = [[0, 0], [0, 9], [9, 9], [9, 0]];
+
+const RING_BY_CELL = new Map(RING.map(([r, c], i) => [`${r}:${c}`, i]));
+const START_COLOR_BY_INDEX = new Map(START.map((idx, seat) => [idx, COLORS[seat]]));
+
+/* ---------------- dom helpers ---------------- */
+const $ = id => document.getElementById(id);
+const el = (tag, cls, txt) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (txt != null) n.textContent = txt;
+  return n;
+};
+
+/* ---------------- state ---------------- */
+let ws = null;
+let mySeat = null;
+let room = null;
+let roomCode = null;
+let me = null;            // { username, coins }
+let session = localStorage.getItem('ludo_session') || null;
+let chatSeen = 0;
+let reconnectDelay = 800;
+let pendingRoom = null;
+
+/* ---------------- board build ---------------- */
+function buildBoard() {
+  const board = $('board');
+  const layer = $('tokensLayer');
+  for (let r = 0; r < 15; r++) {
+    for (let c = 0; c < 15; c++) {
+      const cell = el('div', 'cell');
+      const key = `${r}:${c}`;
+      let baseSeat = -1;
+      for (let s = 0; s < 4; s++) {
+        const [r0, c0] = CORNER[s];
+        if (r >= r0 && r < r0 + 6 && c >= c0 && c < c0 + 6) baseSeat = s;
+      }
+      if (baseSeat >= 0) {
+        cell.classList.add('base', 'base-' + COLORS[baseSeat]);
+      } else if (RING_BY_CELL.has(key)) {
+        const idx = RING_BY_CELL.get(key);
+        cell.classList.add('track');
+        if (START_COLOR_BY_INDEX.has(idx)) cell.classList.add('own-' + START_COLOR_BY_INDEX.get(idx));
+        if (SAFE.has(idx)) cell.classList.add('safe');
+      } else {
+        let homeSeat = -1;
+        for (let s = 0; s < 4; s++) if (HOME_COL[s].some(([hr, hc]) => hr === r && hc === c)) homeSeat = s;
+        cell.classList.add(homeSeat >= 0 ? 'home-' + COLORS[homeSeat] : 'center');
+      }
+      board.appendChild(cell);
+    }
+  }
+
+  for (let s = 0; s < 4; s++) {
+    const [r0, c0] = CORNER[s];
+    const yard = el('div', 'base-yard');
+    setRect(yard, r0 + 0.55, c0 + 0.55, 6 - 1.1, 6 - 1.1);
+    board.appendChild(yard);
+  }
+
+  const art = el('div', 'center-art');
+  setRect(art, 6, 6, 3, 3);
+  art.style.background = '#0b1727';
+  const tri = [
+    ['polygon(0 0, 50% 50%, 0 100%)', 'red'],
+    ['polygon(0 0, 100% 0, 50% 50%)', 'green'],
+    ['polygon(100% 0, 100% 100%, 50% 50%)', 'yellow'],
+    ['polygon(0 100%, 100% 100%, 50% 50%)', 'blue']
+  ];
+  for (const [clip, color] of tri) {
+    const t = el('div');
+    t.style.cssText = `position:absolute;inset:0;clip-path:${clip};background:var(--${color});opacity:.9`;
+    art.appendChild(t);
+  }
+  board.appendChild(art);
+  board.appendChild(layer);
+}
+
+function setRect(node, r, c, h, w) {
+  node.style.position = 'absolute';
+  node.style.top = `${(r / 15) * 100}%`;
+  node.style.left = `${(c / 15) * 100}%`;
+  node.style.height = `${(h / 15) * 100}%`;
+  node.style.width = `${(w / 15) * 100}%`;
+}
+
+/* ---------------- tokens ---------------- */
+function tokenCoords(seat, s, i) {
+  if (s === -1) {
+    const [r0, c0] = CORNER[seat];
+    const slot = [[1.5, 1.5], [1.5, 4.5], [4.5, 1.5], [4.5, 4.5]][i];
+    return [r0 + slot[0], c0 + slot[1]];
+  }
+  if (s <= 50) {
+    const [r, c] = RING[(START[seat] + s) % 52];
+    return [r + 0.5, c + 0.5];
+  }
+  if (s <= 55) {
+    const [r, c] = HOME_COL[seat][s - 51];
+    return [r + 0.5, c + 0.5];
+  }
+  const off = [-0.42, -0.14, 0.14, 0.42][i];
+  if (seat === 0) return [7.5 + off, 6.5];
+  if (seat === 1) return [6.5, 7.5 + off];
+  if (seat === 2) return [7.5 + off, 8.5];
+  return [8.5, 7.5 + off];
+}
+
+function renderTokens() {
+  const layer = $('tokensLayer');
+  if (!room) { layer.replaceChildren(); return; }
+  const cells = [];
+  room.players.forEach(p => {
+    if (!p) return;
+    p.tokens.forEach((s, i) => {
+      const [r, c] = tokenCoords(p.seat, s, i);
+      cells.push({ p, s, i, r, c });
+    });
+  });
+
+  const groups = new Map();
+  for (const t of cells) {
+    const key = t.r.toFixed(2) + ':' + t.c.toFixed(2);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(t);
+  }
+
+  const movable = new Set();
+  if (room.phase === 'moving' && room.turnSeat === mySeat && Array.isArray(room.moves)) {
+    room.moves.forEach(m => movable.add(m.i));
+  }
+
+  const frag = document.createDocumentFragment();
+  for (const list of groups.values()) {
+    const n = list.length;
+    list.forEach((t, k) => {
+      let { r, c } = t;
+      if (n > 1) {
+        const ang = (k / n) * Math.PI * 2;
+        r += Math.sin(ang) * 0.17;
+        c += Math.cos(ang) * 0.17;
+      }
+      const node = el('div', 'token t-' + COLORS[t.p.seat]);
+      node.style.left = `${(c / 15) * 100}%`;
+      node.style.top = `${(r / 15) * 100}%`;
+      if (n > 1) node.style.transform = `translate(-50%,-50%) scale(${Math.max(0.72, 1 - n * 0.08)})`;
+      if (t.p.seat === mySeat && movable.has(t.i)) {
+        node.classList.add('movable');
+        node.style.pointerEvents = 'auto';
+        node.addEventListener('click', () => send({ t: 'move', token: t.i }));
+      }
+      frag.appendChild(node);
+    });
+  }
+  layer.replaceChildren(frag);
+}
+
+/* ---------------- dice ---------------- */
+const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+
+function renderDice() {
+  const face = room && room.dice ? room.dice : 0;
+  const on = new Set(face ? PIPS[face] : PIPS[6]);
+  const btn = $('diceBtn');
+  btn.classList.toggle('ghost', !face);
+  btn.classList.toggle('ready', !!(room && room.started && room.phase === 'rolling' && room.turnSeat === mySeat));
+  $('pips').replaceChildren(...Array.from({ length: 9 }, (_, i) => el('i', on.has(i) ? 'on' : '')));
+}
+
+/* ---------------- layout ---------------- */
+function show(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
+  requestAnimationFrame(fitBoard);
+}
+
+let resizeQueued = false;
+window.addEventListener('resize', () => {
+  if (resizeQueued) return;
+  resizeQueued = true;
+  requestAnimationFrame(() => { resizeQueued = false; fitBoard(); });
+});
+
+function fitBoard() {
+  const outer = document.querySelector('.board-outer');
+  const board = $('board');
+  if (!outer || !board || !document.querySelector('.screen.active#screen-game')) return;
+  const size = Math.max(180, Math.floor(Math.min(outer.clientWidth, outer.clientHeight)));
+  board.style.width = size + 'px';
+  board.style.height = size + 'px';
+}
+
+/* ---------------- rendering ---------------- */
+function render() {
+  if (!me) { show('screen-login'); return; }
+  renderHeader();
+
+  if (!room) { show('screen-home'); return; }
+
+  const inGame = room.started;
+  show(inGame ? 'screen-game' : 'screen-lobby');
+
+  if (inGame) {
+    renderPlayers();
+    renderTokens();
+    renderDice();
+    renderTurn();
+    renderLog();
+    renderChat();
+    renderGameOver();
+    fitBoard();
+  } else {
+    renderLobby();
+  }
+}
+
+function fmt(n) {
+  n = Number(n) || 0;
+  if (n >= 10000000) return (n / 10000000).toFixed(1).replace(/\.0$/, '') + 'Cr';
+  if (n >= 100000) return (n / 100000).toFixed(1).replace(/\.0$/, '') + 'L';
+  if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
+  return String(n);
+}
+
+function renderHeader() {
+  if (!me) return;
+  $('avatar').textContent = (me.username || 'L').slice(0, 1);
+  $('coinBal').textContent = fmt(me.coins);
+  $('gemBal').textContent = fmt(me.diamonds);
+  const vip = $('vipCard');
+  vip.hidden = !me.vip;
+  if (me.vip) {
+    $('vipTitle').textContent = `VIP ${me.vipLevel || 1} member`;
+    $('vipSub').textContent = `${fmt(me.coins)} coins · ${me.wins || 0} wins`;
+  }
+  $('dailyDot').hidden = !!(me.claimedToday);
+  if (me.blocked) $('chatInput') && ($('chatInput').placeholder = 'Chat blocked — use Help line');
+}
+
+function renderLobby() {
+  $('roomCode').textContent = room.code;
+  const count = room.players.filter(Boolean).length;
+  $('seatCount').textContent = `${count}/4`;
+  const list = $('seatList');
+  list.replaceChildren();
+  for (let s = 0; s < 4; s++) {
+    const p = room.players[s];
+    const li = el('li', p ? '' : 'empty');
+    const dot = el('span', 'seat-dot');
+    dot.style.background = p ? `var(--${COLORS[p.seat]})` : '#24384f';
+    li.appendChild(dot);
+    li.appendChild(el('span', '', p ? p.name : 'Empty seat'));
+    if (p && p.seat === mySeat) li.appendChild(el('span', 'seat-you', 'YOU'));
+    if (p && !p.connected) li.appendChild(el('span', 'seat-you', 'offline'));
+    list.appendChild(li);
+  }
+  const host = room.hostSeat != null ? room.hostSeat : 0;
+  const isHost = mySeat === host;
+  const startBtn = $('startBtn');
+  startBtn.disabled = !isHost || count < 2;
+  startBtn.textContent = isHost ? 'Start game' : 'Waiting for host';
+  $('lobbyHint').textContent = count < 2
+    ? 'At least 2 players needed. Send the invite link to your friends.'
+    : 'Everyone in? Start the game. Unfilled seats simply sit out.';
+}
+
+function renderPlayers() {
+  const strip = $('playersStrip');
+  const frag = document.createDocumentFragment();
+  for (let s = 0; s < 4; s++) {
+    const p = room.players[s];
+    const card = el('div', 'pcard');
+    if (!p) { card.style.visibility = 'hidden'; frag.appendChild(card); continue; }
+    card.classList.toggle('active', room.turnSeat === s);
+    card.classList.toggle('offline', !p.connected);
+    const sw = el('div', 'swatch');
+    sw.style.background = `var(--${COLORS[s]})`;
+    card.appendChild(sw);
+    card.appendChild(el('div', 'pname', p.name + (s === mySeat ? ' (you)' : '')));
+    const home = p.tokens.filter(t => t === 56).length;
+    card.appendChild(el('div', 'pmeta', `${home}/4 home · 🪙 ${fmt(p.coins)}`));
+    const bar = el('div', 'bar');
+    const fill = el('i');
+    fill.style.width = `${(home / 4) * 100}%`;
+    fill.style.background = `var(--${COLORS[s]})`;
+    bar.appendChild(fill);
+    card.appendChild(bar);
+    frag.appendChild(card);
+  }
+  strip.replaceChildren(frag);
+}
+
+function timeLeft() {
+  if (!room || !room.deadline) return 0;
+  return Math.max(0, Math.ceil((room.deadline - Date.now()) / 1000));
+}
+
+function renderTurn() {
+  const p = room.players[room.turnSeat];
+  const isMine = room.turnSeat === mySeat;
+  const canRoll = room.started && room.phase === 'rolling' && isMine;
+  $('diceBtn').disabled = !canRoll;
+
+  if (room.phase === 'finished') {
+    const w = room.players[room.winner];
+    $('turnName').textContent = w ? `🏆 ${w.name}` : 'Game over';
+    $('turnHint').textContent = 'Game finished';
+    return;
+  }
+
+  $('turnName').textContent = p ? (isMine ? 'Your turn' : `${p.name}'s turn`) : '—';
+
+  let hint = '';
+  if (isMine) hint = room.phase === 'rolling' ? 'Tap the dice to roll' : 'Tap a glowing token to move';
+  else hint = p ? 'Waiting for their move…' : 'Waiting…';
+
+  const left = timeLeft();
+  if (room.deadline && left > 0) hint += ` · ${left}s`;
+  $('turnHint').textContent = hint;
+  $('turnHint').classList.toggle('urgent', !!room.deadline && left > 0 && left <= 7);
+}
+
+function renderLog() {
+  $('roomTag').textContent = room.code || '';
+  $('logLine').textContent = room.log && room.log.length ? room.log[room.log.length - 1] : '';
+}
+
+function renderChat() {
+  const body = $('chatBody');
+  const atBottom = body.scrollTop + body.clientHeight >= body.scrollHeight - 40;
+  const frag = document.createDocumentFragment();
+  (room.chat || []).forEach(m => {
+    if (m.system) {
+      const node = el('div', 'chat-msg system', m.text);
+      frag.appendChild(node);
+      return;
+    }
+    const node = el('div', 'chat-msg' + (m.seat === mySeat ? ' mine' : ''));
+    node.appendChild(el('span', 'who', m.name));
+    node.appendChild(document.createTextNode(m.text));
+    frag.appendChild(node);
+  });
+  body.replaceChildren(frag);
+  if (atBottom) body.scrollTop = body.scrollHeight;
+
+  const open = $('chatPanel').classList.contains('open');
+  const total = (room.chat || []).length;
+  if (open) {
+    chatSeen = total;
+    $('chatBadge').hidden = true;
+  } else if (total > chatSeen) {
+    const others = (room.chat || []).slice(chatSeen).filter(m => m.seat !== mySeat).length;
+    if (others > 0) { const b = $('chatBadge'); b.hidden = false; b.textContent = others > 9 ? '9+' : String(others); }
+  }
+}
+
+function renderGameOver() {
+  const finished = room.phase === 'finished' && room.winner != null;
+  $('gameover').hidden = !finished;
+  if (!finished) return;
+  const w = room.players[room.winner];
+  const host = room.hostSeat != null ? room.hostSeat : 0;
+  $('winnerName').textContent = w ? w.name : '—';
+  $('winnerCoins').textContent = w ? `${w.coins} 🪙 total coins` : '';
+  const isHost = mySeat === host;
+  $('rematchBtn').style.display = isHost ? '' : 'none';
+  $('rematchHint').style.display = isHost ? 'none' : '';
+}
+
+/* ---------------- websocket ---------------- */
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  ws = new WebSocket(`${proto}//${location.host}`);
+
+  ws.onopen = () => {
+    reconnectDelay = 800;
+    if (session) send({ t: 'resume', session, room: roomCode });
+    flushOutbox();
+  };
+
+  ws.onmessage = ev => {
+    let msg;
+    try { msg = JSON.parse(ev.data); } catch { return; }
+    switch (msg.t) {
+      case 'auth':
+        me = msg.user;
+        session = msg.session;
+        localStorage.setItem('ludo_session', session);
+        localStorage.setItem('ludo_name', msg.user.username);
+        $('authError').hidden = true;
+        render();
+        if (roomCode && !room) send({ t: 'join', room: roomCode });
+        break;
+      case 'authfail':
+        session = null;
+        localStorage.removeItem('ludo_session');
+        me = null;
+        room = null;
+        show('screen-login');
+        $('authError').textContent = msg.message;
+        $('authError').hidden = false;
+        break;
+      case 'seated':
+        mySeat = msg.seat;
+        roomCode = msg.code;
+        const url = new URL(location.href);
+        url.searchParams.set('room', roomCode);
+        history.replaceState(null, '', url);
+        break;
+      case 'state': {
+        const prev = room;
+        room = msg.room;
+        if (mySeat == null) mySeat = msg.room.you;
+        if (me && room.players[mySeat]) me.coins = room.players[mySeat].coins;
+        render();
+        if (prev && prev.turnSeat !== room.turnSeat && room.started && room.turnSeat === mySeat) {
+          buzz();
+          toast('Your turn!');
+        }
+        break;
+      }
+      case 'profile':
+        me = msg.user;
+        renderHeader();
+        renderDaily();
+        break;
+      case 'dailyClaimed':
+        toast(`Day ${msg.day}: +${msg.coins} coins${msg.diamonds ? ` +${msg.diamonds} diamonds` : ''}`);
+        break;
+      case 'supportSent':
+        $('supportStatus').textContent = `Ticket ${msg.id} sent — support will reply soon.`;
+        $('supportText').value = '';
+        toast('Support ticket sent');
+        break;
+      case 'left':
+        room = null; mySeat = null; roomCode = null;
+        history.replaceState(null, '', location.pathname);
+        render();
+        break;
+      case 'error':
+        toast(msg.message);
+        if (msg.code === 'auth') { me = null; show('screen-login'); }
+        break;
+    }
+  };
+
+  ws.onclose = () => {
+    if (me) toast('Connection lost — reconnecting…');
+    setTimeout(connect, reconnectDelay);
+    reconnectDelay = Math.min(6000, reconnectDelay * 1.7);
+  };
+}
+
+const outbox = [];
+function send(obj) {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+  else outbox.push(obj);
+}
+function flushOutbox() {
+  while (outbox.length && ws && ws.readyState === 1) ws.send(JSON.stringify(outbox.shift()));
+}
+
+/* ---------------- ui events ---------------- */
+$('loginForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const username = $('userInput').value.trim();
+  const password = $('passInput').value;
+  if (!username || !password) {
+    $('authError').textContent = 'Enter a username and password';
+    $('authError').hidden = false;
+    return;
+  }
+  $('playBtn').disabled = true;
+  send({ t: 'login', username, password });
+  setTimeout(() => { $('playBtn').disabled = false; }, 1200);
+});
+
+$('logoutBtn').addEventListener('click', () => {
+  send({ t: 'logout' });
+  session = null;
+  me = null;
+  room = null;
+  mySeat = null;
+  localStorage.removeItem('ludo_session');
+  $('passInput').value = '';
+  show('screen-login');
+});
+
+$('createBtn').addEventListener('click', () => send({ t: 'create' }));
+$('ludoTile').addEventListener('click', () => send({ t: 'create' }));
+
+function joinByCode() {
+  const code = $('codeInput').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length < 4) { toast('Enter the room code'); return; }
+  roomCode = code;
+  send({ t: 'join', room: code });
+}
+$('joinBtn').addEventListener('click', joinByCode);
+$('codeInput').addEventListener('keydown', e => { if (e.key === 'Enter') joinByCode(); });
+
+$('diceBtn').addEventListener('click', () => {
+  if (!room || room.phase !== 'rolling' || room.turnSeat !== mySeat) return;
+  const btn = $('diceBtn');
+  btn.classList.add('rolling');
+  setTimeout(() => btn.classList.remove('rolling'), 480);
+  send({ t: 'roll' });
+});
+
+$('startBtn').addEventListener('click', () => send({ t: 'start' }));
+$('rematchBtn').addEventListener('click', () => send({ t: 'rematch' }));
+
+function leaveRoom() {
+  send({ t: 'leave' });
+  room = null; mySeat = null; roomCode = null;
+  history.replaceState(null, '', location.pathname);
+  $('chatPanel').classList.remove('open');
+  render();
+}
+$('leaveBtn') && $('leaveBtn').addEventListener('click', leaveRoom);
+$('leaveBtnGame').addEventListener('click', leaveRoom);
+$('backHomeBtn').addEventListener('click', leaveRoom);
+
+$('shareBtn').addEventListener('click', async () => {
+  const url = `${location.origin}/?room=${room.code}`;
+  const text = `Play Ludo with me — room ${room.code}`;
+  if (navigator.share) {
+    try { await navigator.share({ title: 'Ludo', text, url }); return; } catch {}
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    toast('Invite link copied');
+  } catch {
+    toast(url);
+  }
+});
+
+$('chatFab').addEventListener('click', () => {
+  $('chatPanel').classList.add('open');
+  chatSeen = room && room.chat ? room.chat.length : 0;
+  $('chatBadge').hidden = true;
+  setTimeout(() => {
+    const b = $('chatBody');
+    b.scrollTop = b.scrollHeight;
+    $('chatInput').focus();
+  }, 60);
+});
+$('chatClose').addEventListener('click', () => $('chatPanel').classList.remove('open'));
+
+$('chatForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const input = $('chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+  send({ t: 'chat', text });
+  input.value = '';
+});
+
+let toastTimer = null;
+function toast(text) {
+  const t = $('toast');
+  t.textContent = text;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+function buzz() {
+  if (navigator.vibrate) { try { navigator.vibrate(35); } catch {} }
+}
+
+/* ---------------- daily check-in ---------------- */
+const DAILY_REWARDS = [
+  { coins: 400, emoji: '🪙' },
+  { coins: 500, emoji: '💰' },
+  { coins: 900, emoji: '💎' },
+  { coins: 700, emoji: '🪙' },
+  { coins: 800, emoji: '💰' },
+  { coins: 1200, emoji: '💰' },
+  { coins: 2400, emoji: '💎' }
+];
+
+function renderDaily() {
+  if (!me) return;
+  const todayIdx = me.claimedToday ? me.streak : Math.min(7, (me.streak || 0) + 1);
+  const grid = $('dailyGrid');
+  const frag = document.createDocumentFragment();
+  DAILY_REWARDS.forEach((r, i) => {
+    const day = i + 1;
+    const node = el('div', 'day');
+    if (day === 7) node.classList.add('d7');
+    if (day < todayIdx || (day === todayIdx && me.claimedToday)) node.classList.add('claimed');
+    if (day === todayIdx) node.classList.add('today');
+    node.appendChild(el('div', 'd-label', 'DAY ' + day));
+    node.appendChild(el('div', 'd-emoji', r.emoji));
+    node.appendChild(el('div', 'd-val', fmt(r.coins)));
+    if (day === 7) node.appendChild(el('div', 'd-val', '+ 200 💎'));
+    frag.appendChild(node);
+  });
+  grid.replaceChildren(frag);
+  $('dailyStatus').textContent = me.claimedToday
+    ? `Claimed today. Streak: ${me.streak}/7.`
+    : `Streak: ${me.streak || 0}/7 — claim to keep it going.`;
+  const btn = $('claimBtn');
+  btn.disabled = !!me.claimedToday;
+  btn.textContent = me.claimedToday ? 'Come back tomorrow' : "Claim today's bonus";
+}
+
+$('dailyBtn').addEventListener('click', () => {
+  renderDaily();
+  $('dailyModal').hidden = false;
+});
+$('claimBtn').addEventListener('click', () => send({ t: 'daily' }));
+
+/* ---------------- help ---------------- */
+$('helpBtn').addEventListener('click', () => {
+  $('qrImg').src = `/qr.svg?text=${encodeURIComponent(location.origin)}`;
+  $('supportStatus').textContent = '';
+  $('helpModal').hidden = false;
+});
+$('supportSend').addEventListener('click', () => {
+  const text = $('supportText').value.trim();
+  if (!text) { $('supportStatus').textContent = 'Write your problem first.'; return; }
+  send({ t: 'support', text });
+});
+
+document.querySelectorAll('[data-close]').forEach(btn => {
+  btn.addEventListener('click', () => { $(btn.dataset.close).hidden = true; });
+});
+
+/* ---------------- boot ---------------- */
+function boot() {
+  buildBoard();
+
+  const params = new URLSearchParams(location.search);
+  const roomParam = (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (roomParam) {
+    roomCode = roomParam;
+    $('codeInput').value = roomParam;
+  }
+
+  const lastName = localStorage.getItem('ludo_name');
+  if (lastName) $('userInput').value = lastName;
+
+  show('screen-login');
+  connect();
+  setInterval(() => { if (room && room.started) renderTurn(); }, 500);
+}
+
+boot();

@@ -1,0 +1,761 @@
+'use strict';
+/*
+ * Ludo — real-time 4-player board game server.
+ * Accounts (username + password), persistent coins, one authoritative game
+ * state per room over WebSocket.
+ */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { WebSocketServer } = require('ws');
+const QRCode = require('qrcode');
+
+const PORT = process.env.PORT ? Number(process.env.PORT) : 4173;
+const DATA_DIR = path.join(__dirname, 'data');
+const USERS_FILE = path.join(DATA_DIR, 'users.json');
+
+/* ------------------------------------------------------------------ */
+/* Board geometry: 15x15 grid, row/col 0-indexed                       */
+/* ------------------------------------------------------------------ */
+
+const RING = [
+  [6, 1], [6, 2], [6, 3], [6, 4], [6, 5],
+  [5, 6], [4, 6], [3, 6], [2, 6], [1, 6], [0, 6],
+  [0, 7],
+  [0, 8], [1, 8], [2, 8], [3, 8], [4, 8], [5, 8],
+  [6, 9], [6, 10], [6, 11], [6, 12], [6, 13], [6, 14],
+  [7, 14],
+  [8, 14], [8, 13], [8, 12], [8, 11], [8, 10], [8, 9],
+  [9, 8], [10, 8], [11, 8], [12, 8], [13, 8], [14, 8],
+  [14, 7],
+  [14, 6], [13, 6], [12, 6], [11, 6], [10, 6], [9, 6],
+  [8, 5], [8, 4], [8, 3], [8, 2], [8, 1], [8, 0],
+  [7, 0],
+  [6, 0]
+];
+if (RING.length !== 52) throw new Error('ring must be 52 cells');
+
+const START = [0, 13, 26, 39];
+const SAFE = new Set([0, 13, 26, 39, 8, 21, 34, 47]);
+const HOME_COL = [
+  [[7, 1], [7, 2], [7, 3], [7, 4], [7, 5]],
+  [[1, 7], [2, 7], [3, 7], [4, 7], [5, 7]],
+  [[7, 13], [7, 12], [7, 11], [7, 10], [7, 9]],
+  [[13, 7], [12, 7], [11, 7], [10, 7], [9, 7]]
+];
+const COLORS = ['red', 'green', 'yellow', 'blue'];
+const HOME_STEP = 56;
+const TURN_MS = 25000;
+
+const DAILY_REWARDS = [
+  { coins: 400, diamonds: 0 },
+  { coins: 500, diamonds: 0 },
+  { coins: 900, diamonds: 50 },
+  { coins: 700, diamonds: 0 },
+  { coins: 800, diamonds: 0 },
+  { coins: 1200, diamonds: 0 },
+  { coins: 2400, diamonds: 100 }
+];
+
+const COIN_WIN = 50;
+const COIN_HOME = 10;
+const COIN_CAPTURE = 5;
+
+const ringIndex = (seat, s) => (START[seat] + s) % 52;
+const cellKey = ([r, c]) => r + ':' + c;
+
+/* ------------------------------------------------------------------ */
+/* Accounts                                                            */
+/* ------------------------------------------------------------------ */
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+let users = {};
+try { users = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8')); } catch { users = {}; }
+
+let tickets = [];
+try { tickets = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'tickets.json'), 'utf8')); } catch { tickets = []; }
+
+let saveTimer = null;
+function saveUsers() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try { fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 1)); }
+    catch (e) { console.error('could not save users', e.message); }
+  }, 400);
+}
+
+const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
+const sessions = new Map();   // sessionId -> username key
+
+// accounts that get the owner/VIP treatment (first login seeds 1,000,000 coins)
+const OWNERS = ['rehan', 'mirza', 'mirzairehan', 'admin'];
+const START_COINS = 500;
+const START_DIAMONDS = 20;
+const VIP_COINS = 1000000;
+const VIP_DIAMONDS = 5000;
+
+const today = () => new Date().toISOString().slice(0, 10);
+const dayDiff = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000);
+
+function createUser(displayName, key) {
+  const isOwner = OWNERS.includes(key);
+  return {
+    name: displayName,
+    salt: null,
+    hash: null,
+    coins: isOwner ? VIP_COINS : START_COINS,
+    diamonds: isOwner ? VIP_DIAMONDS : START_DIAMONDS,
+    vip: isOwner,
+    vipLevel: isOwner ? 10 : 0,
+    warnings: 0,
+    blockedUntil: 0,
+    streak: 0,
+    lastClaim: null,
+    wins: 0,
+    games: 0,
+    created: new Date().toISOString()
+  };
+}
+
+function publicUser(key) {
+  const u = users[key];
+  if (!u) return null;
+  return {
+    username: u.name,
+    coins: u.coins || 0,
+    diamonds: u.diamonds || 0,
+    vip: !!u.vip,
+    vipLevel: u.vipLevel || 0,
+    warnings: u.warnings || 0,
+    blocked: Date.now() < (u.blockedUntil || 0),
+    blockedUntil: u.blockedUntil || 0,
+    streak: u.streak || 0,
+    claimedToday: u.lastClaim === today(),
+    wins: u.wins || 0,
+    games: u.games || 0
+  };
+}
+
+function pushProfile(key) {
+  const payload = { t: 'profile', user: publicUser(key) };
+  for (const [ws, meta] of sockets) {
+    if (meta.user === key && ws.readyState === 1) ws.send(JSON.stringify(payload));
+  }
+}
+
+const BAD_WORDS = [
+  'fuck', 'fucking', 'shit', 'bitch', 'bastard', 'asshole', 'dick', 'pussy', 'whore',
+  'chutiya', 'chutya', 'gandu', 'gaandu', 'madarchod', 'madarchood', 'bhenchod', 'behenchod',
+  'bhenchood', 'harami', 'haramkhor', 'kamina', 'kamine', 'randi', 'rundi', 'lund', 'lauda',
+  'bhosdi', 'bhosdike', 'kanjar', 'kuttay', 'kutta', 'saala', 'sala', 'chodu', 'chod'
+];
+
+function hasBadWords(text) {
+  const t = ' ' + text.toLowerCase().replace(/[^a-z\u0600-\u06ff ]+/g, ' ') + ' ';
+  return BAD_WORDS.some(w => t.includes(' ' + w + ' '));
+}
+
+function addCoins(key, n) {
+  const u = users[key];
+  if (!u) return;
+  u.coins = Math.max(0, (u.coins || 0) + n);
+  saveUsers();
+  pushProfile(key);
+}
+
+/* ------------------------------------------------------------------ */
+/* Rooms                                                               */
+/* ------------------------------------------------------------------ */
+
+const rooms = new Map();
+
+function newRoom(code) {
+  return {
+    code,
+    hostSeat: null,
+    players: [null, null, null, null],
+    started: false,
+    phase: 'lobby',        // lobby | rolling | moving | finished
+    turnSeat: null,
+    dice: null,
+    moves: [],
+    winner: null,
+    sixes: 0,
+    log: [],
+    chat: [],
+    deadline: null,
+    timer: null,
+    idle: 0
+  };
+}
+
+function makeCode() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code;
+  do {
+    code = Array.from({ length: 5 }, () => alphabet[crypto.randomInt(alphabet.length)]).join('');
+  } while (rooms.has(code));
+  return code;
+}
+
+const joined = room => room.players.filter(Boolean);
+const currentPlayer = room => (room.turnSeat == null ? null : room.players[room.turnSeat]);
+
+function clearTimer(room) {
+  if (room.timer) { clearTimeout(room.timer); room.timer = null; }
+}
+
+function pushLog(room, text) {
+  room.log.push(text);
+  if (room.log.length > 40) room.log.shift();
+}
+
+/* ------------------------------------------------------------------ */
+/* Rules                                                               */
+/* ------------------------------------------------------------------ */
+
+function legalMoves(p, dice) {
+  const out = [];
+  for (let i = 0; i < 4; i++) {
+    const s = p.s[i];
+    if (s === HOME_STEP) continue;
+    if (s === -1) {
+      if (dice === 6) out.push({ i, from: -1, to: 0 });
+      continue;
+    }
+    const to = s + dice;
+    if (to <= HOME_STEP) out.push({ i, from: s, to });
+  }
+  return out;
+}
+
+function captureAt(room, seat, step) {
+  if (step > 50) return [];
+  const idx = ringIndex(seat, step);
+  if (SAFE.has(idx)) return [];
+  const key = cellKey(RING[idx]);
+  const hits = [];
+  for (const other of joined(room)) {
+    if (other.seat === seat) continue;
+    for (let i = 0; i < 4; i++) {
+      const s = other.s[i];
+      if (s < 0 || s > 50) continue;
+      if (cellKey(RING[ringIndex(other.seat, s)]) === key) hits.push({ other, i });
+    }
+  }
+  return hits;
+}
+
+const allHome = p => p.s.every(s => s === HOME_STEP);
+
+function beginTurn(room, seat) {
+  clearTimer(room);
+  room.turnSeat = seat;
+  room.dice = null;
+  room.moves = [];
+  room.sixes = 0;
+  room.phase = 'rolling';
+  room.deadline = Date.now() + TURN_MS;
+  room.timer = setTimeout(() => doRoll(room), TURN_MS + 150);
+  broadcast(room);
+}
+
+function nextTurn(room) {
+  const alive = joined(room).map(p => p.seat).sort((a, b) => a - b);
+  if (!alive.length) { clearTimer(room); return; }
+  const i = alive.indexOf(room.turnSeat);
+  beginTurn(room, alive[(i + 1) % alive.length]);
+}
+
+function doRoll(room) {
+  if (room.phase !== 'rolling') return;
+  clearTimer(room);
+  const p = currentPlayer(room);
+  if (!p) return;
+  const d = crypto.randomInt(1, 7);
+  room.dice = d;
+  if (d === 6) room.sixes++; else room.sixes = 0;
+
+  if (room.sixes >= 3) {
+    pushLog(room, `${p.name} rolled three sixes — turn passes`);
+    room.sixes = 0;
+    nextTurn(room);
+    return;
+  }
+
+  const moves = legalMoves(p, d);
+  if (!moves.length) {
+    pushLog(room, `${p.name} rolled ${d} — no move possible`);
+    room.phase = 'moving';
+    room.moves = [];
+    room.deadline = null;
+    broadcast(room);
+    setTimeout(() => { if (room.phase === 'moving') nextTurn(room); }, 1100);
+    return;
+  }
+
+  room.phase = 'moving';
+  room.moves = moves;
+  room.deadline = Date.now() + TURN_MS;
+  broadcast(room);
+
+  if (moves.length === 1) {
+    room.timer = setTimeout(() => applyMove(room, p.seat, moves[0].i), 850);
+  } else {
+    room.timer = setTimeout(() => {
+      if (room.phase === 'moving') applyMove(room, p.seat, room.moves[0].i);
+    }, TURN_MS + 150);
+  }
+}
+
+function applyMove(room, seat, tokenIndex) {
+  if (room.phase !== 'moving') return;
+  const p = room.players[seat];
+  if (!p || room.turnSeat !== seat) return;
+  const mv = (room.moves || []).find(m => m.i === tokenIndex);
+  if (!mv) return;
+
+  clearTimer(room);
+  const dice = room.dice;
+  p.s[tokenIndex] = mv.to;
+  let extra = dice === 6;
+
+  if (mv.to === HOME_STEP) {
+    addCoins(p.user, COIN_HOME);
+    extra = true;
+    pushLog(room, `${p.name} brought a token home (+${COIN_HOME} coins)`);
+  }
+
+  const hits = captureAt(room, seat, mv.to);
+  if (hits.length) {
+    for (const h of hits) {
+      h.other.s[h.i] = -1;
+      addCoins(p.user, COIN_CAPTURE);
+    }
+    const names = [...new Set(hits.map(h => h.other.name))].join(', ');
+    pushLog(room, `${p.name} knocked ${names} back home (+${COIN_CAPTURE} coins)`);
+    extra = true;
+  }
+
+  if (allHome(p)) {
+    room.phase = 'finished';
+    room.winner = seat;
+    room.deadline = null;
+    clearTimer(room);
+    addCoins(p.user, COIN_WIN);
+    if (users[p.user]) { users[p.user].wins = (users[p.user].wins || 0) + 1; saveUsers(); }
+    for (const q of joined(room)) if (users[q.user]) users[q.user].games = (users[q.user].games || 0) + 1;
+    saveUsers();
+    pushLog(room, `${p.name} wins! (+${COIN_WIN} coins)`);
+    broadcast(room);
+    return;
+  }
+
+  if (extra) {
+    room.phase = 'rolling';
+    room.dice = null;
+    room.moves = [];
+    room.deadline = Date.now() + TURN_MS;
+    room.timer = setTimeout(() => doRoll(room), TURN_MS + 150);
+    broadcast(room);
+  } else {
+    nextTurn(room);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Broadcasting                                                        */
+/* ------------------------------------------------------------------ */
+
+const sockets = new Map(); // ws -> { user, roomCode, seat }
+
+function publicRoom(room, you) {
+  return {
+    code: room.code,
+    hostSeat: room.hostSeat,
+    started: room.started,
+    phase: room.phase,
+    turnSeat: room.turnSeat,
+    dice: room.dice,
+    winner: room.winner,
+    deadline: room.deadline,
+    you,
+    players: room.players.map(p => p && {
+      seat: p.seat,
+      name: p.name,
+      coins: users[p.user] ? users[p.user].coins : p.coins || 0,
+      connected: p.connected,
+      tokens: p.s.slice()
+    }),
+    log: room.log.slice(-6),
+    chat: room.chat.slice(-60),
+    moves: room.phase === 'moving' ? room.moves : []
+  };
+}
+
+function send(ws, obj) {
+  if (ws.readyState === 1) ws.send(JSON.stringify(obj));
+}
+
+function broadcast(room) {
+  for (const [ws, meta] of sockets) {
+    if (meta.roomCode !== room.code || ws.readyState !== 1) continue;
+    ws.send(JSON.stringify({ t: 'state', room: publicRoom(room, meta.seat) }));
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* WebSocket protocol                                                  */
+/* ------------------------------------------------------------------ */
+
+const wss = new WebSocketServer({ noServer: true });
+
+wss.on('connection', ws => {
+  sockets.set(ws, { user: null, roomCode: null, seat: null });
+
+  ws.on('message', raw => {
+    let msg;
+    try { msg = JSON.parse(raw.toString()); } catch { return; }
+    if (!msg || typeof msg.t !== 'string') return;
+    const meta = sockets.get(ws);
+    try { handle(ws, meta, msg); }
+    catch (err) {
+      console.error('handler error', err);
+      send(ws, { t: 'error', message: 'Something went wrong — try again' });
+    }
+  });
+
+  ws.on('close', () => {
+    const meta = sockets.get(ws);
+    sockets.delete(ws);
+    if (!meta || !meta.roomCode) return;
+    const room = rooms.get(meta.roomCode);
+    if (!room) return;
+    const p = room.players[meta.seat];
+    if (p) p.connected = false;
+    broadcast(room);
+  });
+});
+
+function authed(ws, meta) {
+  if (meta.user && users[meta.user]) return true;
+  send(ws, { t: 'error', message: 'Please log in again', code: 'auth' });
+  return false;
+}
+
+function handle(ws, meta, msg) {
+  /* ---- account ---- */
+  if (msg.t === 'login' || msg.t === 'register') {
+    const rawName = String(msg.username || '').trim();
+    const pw = String(msg.password || '');
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(rawName)) {
+      return send(ws, { t: 'authfail', message: 'Username: 3–16 letters, numbers or _' });
+    }
+    if (pw.length < 4 || pw.length > 40) {
+      return send(ws, { t: 'authfail', message: 'Password must be at least 4 characters' });
+    }
+    const key = rawName.toLowerCase();
+    let user = users[key];
+
+    if (!user) {
+      const salt = crypto.randomBytes(16).toString('hex');
+      users[key] = createUser(rawName, key);
+      users[key].salt = salt;
+      users[key].hash = hashPw(pw, salt);
+      saveUsers();
+      user = users[key];
+    } else if (!user.hash) {
+      user.salt = crypto.randomBytes(16).toString('hex');
+      user.hash = hashPw(pw, user.salt);
+      user.name = user.name || rawName;
+      saveUsers();
+    } else {
+      const test = hashPw(pw, user.salt);
+      if (test !== user.hash) return send(ws, { t: 'authfail', message: 'Wrong password for this username' });
+    }
+
+    meta.user = key;
+    const sid = crypto.randomUUID();
+    sessions.set(sid, key);
+    send(ws, { t: 'auth', session: sid, user: publicUser(key) });
+    return;
+  }
+
+  if (msg.t === 'resume') {
+    const key = sessions.get(String(msg.session || ''));
+    if (!key || !users[key]) return send(ws, { t: 'authfail', message: 'Session expired — log in again' });
+    meta.user = key;
+    send(ws, { t: 'auth', session: msg.session, user: publicUser(key) });
+    if (msg.room) joinRoom(ws, meta, String(msg.room).toUpperCase().trim());
+    return;
+  }
+
+  if (msg.t === 'logout') {
+    meta.user = null;
+    return;
+  }
+
+  if (msg.t === 'me') {
+    if (!meta.user) return;
+    return send(ws, { t: 'profile', user: publicUser(meta.user) });
+  }
+
+  if (msg.t === 'daily') {
+    if (!authed(ws, meta)) return;
+    const u = users[meta.user];
+    if (u.lastClaim === today()) return send(ws, { t: 'error', message: 'Already claimed today — come back tomorrow' });
+    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    u.streak = u.lastClaim === yesterday ? Math.min(7, (u.streak || 0) + 1) : 1;
+    const reward = DAILY_REWARDS[u.streak - 1] || DAILY_REWARDS[0];
+    u.coins = (u.coins || 0) + reward.coins;
+    u.diamonds = (u.diamonds || 0) + (reward.diamonds || 0);
+    if (u.streak === 7) u.diamonds += 200;
+    u.lastClaim = today();
+    saveUsers();
+    send(ws, { t: 'dailyClaimed', day: u.streak, coins: reward.coins, diamonds: reward.diamonds + (u.streak === 7 ? 200 : 0) });
+    pushProfile(meta.user);
+    return;
+  }
+
+  if (msg.t === 'support') {
+    if (!authed(ws, meta)) return;
+    const text = String(msg.text || '').slice(0, 600).trim();
+    if (!text) return;
+    const ticket = {
+      id: 'T' + Date.now().toString(36).toUpperCase(),
+      user: users[meta.user] ? users[meta.user].name : 'unknown',
+      text,
+      at: new Date().toISOString()
+    };
+    tickets.push(ticket);
+    if (tickets.length > 500) tickets.shift();
+    try { fs.writeFileSync(path.join(DATA_DIR, 'tickets.json'), JSON.stringify(tickets, null, 1)); } catch {}
+    send(ws, { t: 'supportSent', id: ticket.id });
+    return;
+  }
+
+  /* ---- rooms ---- */
+  if (msg.t === 'create') {
+    if (!authed(ws, meta)) return;
+    const code = makeCode();
+    const room = newRoom(code);
+    rooms.set(code, room);
+    seatPlayer(ws, meta, room);
+    return;
+  }
+
+  if (msg.t === 'join') {
+    if (!authed(ws, meta)) return;
+    joinRoom(ws, meta, String(msg.room || '').toUpperCase().trim());
+    return;
+  }
+
+  const room = meta.roomCode ? rooms.get(meta.roomCode) : null;
+
+  if (msg.t === 'leave') {
+    if (!room || meta.seat == null) return;
+    const p = room.players[meta.seat];
+    if (p) {
+      pushLog(room, `${p.name} left the room`);
+      // free the seat if the game has not started, otherwise mark offline
+      if (!room.started) room.players[meta.seat] = null;
+      else p.connected = false;
+    }
+    meta.roomCode = null;
+    meta.seat = null;
+    broadcast(room);
+    send(ws, { t: 'left' });
+    return;
+  }
+
+  if (!room) return send(ws, { t: 'error', message: 'Not in a room' });
+
+  if (msg.t === 'start') {
+    if (meta.seat !== room.hostSeat || room.started) return;
+    const list = joined(room);
+    if (list.length < 2) return send(ws, { t: 'error', message: 'Need at least 2 players' });
+    room.started = true;
+    room.winner = null;
+    room.log = [];
+    pushLog(room, 'Game started');
+    beginTurn(room, list.map(p => p.seat).sort((a, b) => a - b)[0]);
+    return;
+  }
+
+  if (msg.t === 'roll') {
+    if (!room.started || room.phase !== 'rolling' || meta.seat !== room.turnSeat) return;
+    doRoll(room);
+    return;
+  }
+
+  if (msg.t === 'move') {
+    if (!room.started || room.phase !== 'moving' || meta.seat !== room.turnSeat) return;
+    applyMove(room, meta.seat, Number(msg.token));
+    return;
+  }
+
+  if (msg.t === 'chat') {
+    const p = room.players[meta.seat];
+    if (!p) return;
+    const u = users[meta.user];
+    if (u && Date.now() < (u.blockedUntil || 0)) {
+      return send(ws, { t: 'error', message: 'Chat is blocked for you. Use Help to appeal.' });
+    }
+    const raw = String(msg.text || '').slice(0, 240).trim();
+    if (!raw) return;
+
+    if (u && hasBadWords(raw)) {
+      u.warnings = (u.warnings || 0) + 1;
+      if (u.warnings >= 3) {
+        u.blockedUntil = Date.now() + 24 * 3600 * 1000;
+        u.warnings = 0;
+        room.chat.push({ seat: null, name: 'AI Moderation', text: `${p.name} has been blocked from chat for 24 hours (repeated bad language).`, at: Date.now(), system: true });
+      } else {
+        room.chat.push({ seat: null, name: 'AI Moderation', text: `Warning ${u.warnings}/3 for ${p.name} — bad language is not allowed. Next time: chat block.`, at: Date.now(), system: true });
+      }
+      saveUsers();
+      pushProfile(meta.user);
+      broadcast(room);
+      return;
+    }
+
+    room.chat.push({ seat: p.seat, name: p.name, text: raw, at: Date.now() });
+    if (room.chat.length > 100) room.chat.shift();
+    broadcast(room);
+    return;
+  }
+
+  if (msg.t === 'rematch') {
+    if (meta.seat !== room.hostSeat || room.phase !== 'finished') return;
+    clearTimer(room);
+    room.phase = 'lobby';
+    room.started = false;
+    room.winner = null;
+    room.turnSeat = null;
+    room.dice = null;
+    room.moves = [];
+    room.deadline = null;
+    room.sixes = 0;
+    room.log = [];
+    room.chat = [];
+    for (const p of joined(room)) p.s = [-1, -1, -1, -1];
+    broadcast(room);
+    return;
+  }
+}
+
+function joinRoom(ws, meta, code) {
+  if (!code) return send(ws, { t: 'error', message: 'Enter a room code' });
+  const room = rooms.get(code);
+  if (!room) return send(ws, { t: 'error', message: 'Room not found — check the code' });
+  seatPlayer(ws, meta, room);
+}
+
+function seatPlayer(ws, meta, room) {
+  const user = meta.user;
+  if (!user || !users[user]) return send(ws, { t: 'authfail', message: 'Log in first' });
+
+  // already seated (reconnect)
+  const mine = joined(room).find(p => p.user === user);
+  if (mine) {
+    mine.connected = true;
+    meta.roomCode = room.code;
+    meta.seat = mine.seat;
+    send(ws, { t: 'seated', code: room.code, seat: mine.seat });
+    broadcast(room);
+    return;
+  }
+
+  if (room.started) return send(ws, { t: 'error', message: 'This game has already started' });
+
+  const free = room.players.findIndex(p => !p);
+  if (free === -1) return send(ws, { t: 'error', message: 'Room is full (4 players)' });
+
+  room.players[free] = {
+    seat: free,
+    user,
+    name: users[user].name,
+    color: COLORS[free],
+    coins: users[user].coins,
+    s: [-1, -1, -1, -1],
+    connected: true
+  };
+  if (room.hostSeat == null) room.hostSeat = free;
+  meta.roomCode = room.code;
+  meta.seat = free;
+  pushLog(room, `${users[user].name} joined`);
+  send(ws, { t: 'seated', code: room.code, seat: free });
+  broadcast(room);
+}
+
+/* ------------------------------------------------------------------ */
+/* HTTP                                                                */
+/* ------------------------------------------------------------------ */
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon'
+};
+
+const PUBLIC = path.join(__dirname, 'public');
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+
+  if (url.pathname === '/qr.svg') {
+    const text = (url.searchParams.get('text') || 'https://genspark.ai').slice(0, 300);
+    return QRCode.toString(text, { type: 'svg', margin: 1, width: 240, color: { dark: '#0a1524', light: '#ffffff' } })
+      .then(svg => {
+        res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'no-cache' });
+        res.end(svg);
+      })
+      .catch(() => { res.writeHead(500); res.end('qr error'); });
+  }
+
+  if (url.pathname === '/health') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    return res.end(JSON.stringify({ ok: true, rooms: rooms.size, users: Object.keys(users).length }));
+  }
+
+  const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+  const full = path.join(PUBLIC, path.normalize(rel));
+  if (!full.startsWith(PUBLIC)) { res.writeHead(403); return res.end('forbidden'); }
+
+  fs.readFile(full, (err, data) => {
+    if (err) {
+      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+      return res.end('not found');
+    }
+    res.writeHead(200, {
+      'content-type': MIME[path.extname(full)] || 'application/octet-stream',
+      'cache-control': 'no-cache'
+    });
+    res.end(data);
+  });
+});
+
+setInterval(() => {
+  for (const [code, room] of rooms) {
+    if (!joined(room).some(p => p.connected)) {
+      room.idle += 1;
+      if (room.idle > 120) { clearTimer(room); rooms.delete(code); }
+    } else {
+      room.idle = 0;
+    }
+  }
+}, 30000);
+
+server.on('upgrade', (req, socket, head) => {
+  wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log('Ludo server on http://0.0.0.0:' + PORT);
+});
