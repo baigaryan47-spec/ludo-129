@@ -85,7 +85,7 @@ const PACKAGES = [
   { id: 'p4', coins: 50000, bonus: 10000, price: 4000 },
   { id: 'p5', coins: 100000, bonus: 30000, price: 7500 }
 ];
-const PAY_NUMBERS = (process.env.PAY_NUMBERS || '0344 6254 129 (JazzCash), 0318 2054 129 (Easypaisa)')
+const PAY_NUMBERS = (process.env.PAY_NUMBERS || '0344 6254 129 (JazzCash & Easypaisa)')
   .split(',').map(x => x.trim()).filter(Boolean);
 const PAY_NUMBER = PAY_NUMBERS[0];
 
