@@ -912,6 +912,46 @@ async function handle(ws, meta, msg) {
     return;
   }
 
+  /* ---- admin office ---- */
+  if (msg.t === 'adminOffice') {
+    if (!authed(ws, meta) || !OWNERS.includes(meta.user)) return;
+    const online = onlineSet();
+    const all = Object.values(users);
+    const roomList = [...rooms.values()].map(r => ({
+      code: r.code,
+      players: joined(r).map(p => p.name),
+      online: joined(r).filter(p => p.connected).length,
+      started: !!r.started,
+      video: (r.videoSeats || []).length
+    }));
+    return send(ws, {
+      t: 'adminOffice',
+      data: {
+        users: all.length,
+        online: online.size,
+        coins: all.reduce((a, u) => a + (u.coins || 0), 0),
+        diamonds: all.reduce((a, u) => a + (u.diamonds || 0), 0),
+        pendingTopups: topups.filter(t => t.status === 'pending').length,
+        pendingWithdrawals: withdrawals.filter(w => w.status === 'pending').length,
+        tickets: tickets.length,
+        rooms: roomList,
+        at: Date.now()
+      }
+    });
+  }
+
+  if (msg.t === 'adminCloseRoom') {
+    if (!authed(ws, meta) || !OWNERS.includes(meta.user)) return;
+    const code = String(msg.code || '').toUpperCase();
+    const room = rooms.get(code);
+    if (!room) return;
+    for (const [s, m] of sockets) {
+      if (m.roomCode === code && s.readyState === 1) send(s, { t: 'roomClosed', message: 'The room was closed by the office' });
+    }
+    rooms.delete(code);
+    return send(ws, { t: 'adminOfficeNote', message: 'Room ' + code + ' closed' });
+  }
+
   /* ---- coin store ---- */
   if (msg.t === 'store') {
     if (!authed(ws, meta)) return;

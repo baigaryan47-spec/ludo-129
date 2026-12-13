@@ -270,6 +270,7 @@ function renderHeader() {
   }
   $('dailyDot').hidden = !!(me.claimedToday);
   if (me.admin) $('adminBtn').hidden = false;
+  if (me.admin) { const ob = $('officeBtn'); if (ob) ob.hidden = false; }
   if (me.blocked) $('chatInput') && ($('chatInput').placeholder = 'Chat blocked — use Help line');
 }
 
@@ -571,6 +572,19 @@ function connect() {
         break;
       case 'friends':
         renderFriends(msg.friends, msg.note);
+        break;
+      case 'adminOffice':
+        renderOffice(msg.data);
+        break;
+      case 'adminOfficeNote': {
+        const n = document.getElementById('officeNote');
+        if (n) n.textContent = msg.message;
+        break;
+      }
+      case 'roomClosed':
+        toast(msg.message || 'Room closed');
+        room = null;
+        show('screen-home');
         break;
       case 'friendsError':
         const fe = $('friendsError');
@@ -1716,3 +1730,64 @@ function stopFilterPipeline() {
   });
   btn.addEventListener('click', () => { bar.hidden = !bar.hidden; });
 })();
+
+/* ---------------- admin office ---------------- */
+function openOffice() {
+  const m = document.getElementById('officeModal');
+  if (!m) return;
+  m.hidden = false;
+  send({ t: 'adminOffice' });
+}
+
+(function setupOffice() {
+  const btn = document.getElementById('officeBtn');
+  if (btn) btn.addEventListener('click', openOffice);
+  const rf = document.getElementById('officeRefresh');
+  if (rf) rf.addEventListener('click', () => send({ t: 'adminOffice' }));
+})();
+
+function renderOffice(d) {
+  const grid = document.getElementById('officeStats');
+  const roomsBox = document.getElementById('officeRooms');
+  const note = document.getElementById('officeNote');
+  if (!grid || !d) return;
+  if (note) note.textContent = 'Updated ' + new Date(d.at || Date.now()).toLocaleTimeString();
+
+  const stats = [
+    ['Players', fmt(d.users)],
+    ['Online now', fmt(d.online)],
+    ['Live rooms', fmt((d.rooms || []).length)],
+    ['Coins in play', fmt(d.coins)],
+    ['Diamonds', fmt(d.diamonds)],
+    ['Top-ups waiting', fmt(d.pendingTopups)],
+    ['Withdrawals waiting', fmt(d.pendingWithdrawals)],
+    ['Support tickets', fmt(d.tickets)]
+  ];
+  grid.replaceChildren();
+  stats.forEach(([k, v]) => {
+    const c = el('div', 'office-stat');
+    c.appendChild(el('b', '', v));
+    c.appendChild(el('span', '', k));
+    grid.appendChild(c);
+  });
+
+  if (!roomsBox) return;
+  roomsBox.replaceChildren();
+  const rooms = d.rooms || [];
+  if (!rooms.length) {
+    roomsBox.appendChild(el('p', 'hint', 'No rooms open right now.'));
+    return;
+  }
+  rooms.forEach(r => {
+    const row = el('div', 'office-room');
+    const info = el('div', 'office-room-main');
+    info.appendChild(el('b', '', r.code));
+    info.appendChild(el('span', 'friend-sub', `${r.players.join(', ') || 'empty'} · ${r.started ? 'playing' : 'lobby'} · online ${r.online}${r.video ? ' · 🎥 ' + r.video : ''}`));
+    row.appendChild(info);
+    const close = el('button', 'linkbtn friend-rm', 'Close');
+    close.type = 'button';
+    close.addEventListener('click', () => send({ t: 'adminCloseRoom', code: r.code }));
+    row.appendChild(close);
+    roomsBox.appendChild(row);
+  });
+}

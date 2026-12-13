@@ -133,6 +133,7 @@
 
       <div class="store-row">
         <button class="btn btn-primary" id="storeBtn">💰 Coin store</button>
+        <button class="btn btn-ghost" id="officeBtn" hidden>🏢 Office</button>
         <button class="btn btn-ghost" id="adminBtn" hidden>📥 Requests</button>
       </div>
 
@@ -408,6 +409,21 @@
       <button class="btn btn-ghost btn-lg" id="verifyEmailBtn" style="margin-top:8px">Add or verify email</button>
       <button class="btn btn-ghost btn-lg" id="switchAccount" style="margin-top:14px;color:#17324e;border-color:#b9cee2">Switch account</button>
       <p class="hint">Switching signs you out on this phone.</p>
+    </div>
+  </div>
+
+  <!-- admin office -->
+  <div class="modal" id="officeModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>Office — control room</span>
+        <button class="icon-btn" data-close="officeModal">✕</button>
+      </div>
+      <div class="office-grid" id="officeStats"></div>
+      <p class="eyebrow">LIVE ROOMS</p>
+      <div id="officeRooms" class="office-rooms"></div>
+      <button class="btn btn-ghost btn-lg" id="officeRefresh" style="margin-top:12px">Refresh</button>
+      <p class="hint" id="officeNote"></p>
     </div>
   </div>
 
