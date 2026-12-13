@@ -1492,3 +1492,72 @@ body {
 .shop-dice.royal { background: linear-gradient(160deg, #ffe0e0, #e5484d); }
 .shop-dice.ice { background: linear-gradient(160deg, #eaf7ff, #7fd4ff); }
 .shop-dice.rainbow { background: conic-gradient(from 210deg, #ff6b6b, #ffd93d, #6bcB77, #4d96ff, #b06bff, #ff6b6b); }
+
+/* ================= REAL LUDO BOARD LOOK ================= */
+.board {
+  background: #ffffff;
+  box-shadow: 0 18px 44px rgba(0,0,0,.55), 0 0 0 3px #f0d9a8, 0 0 0 5px #1b0b16, inset 0 0 0 1px rgba(0,0,0,.05);
+  border-radius: 16px;
+}
+.cell { background: transparent; }
+.cell.track {
+  background: #ffffff;
+  border: 1px solid #d4dde8;
+  border-radius: 3px;
+}
+.cell.track.own-red { background: linear-gradient(180deg,#f0555a,#e5484d); border-color: #c73a3f; }
+.cell.track.own-green { background: linear-gradient(180deg,#39b779,#2fa36b); border-color: #248a58; }
+.cell.track.own-yellow { background: linear-gradient(180deg,#f5bb45,#eeab2e); border-color: #cf901f; }
+.cell.track.own-blue { background: linear-gradient(180deg,#4f8cf5,#3d7ff0); border-color: #2f68cc; }
+.cell.track.safe::after {
+  background: rgba(255,255,255,.95);
+  inset: 30%;
+  filter: drop-shadow(0 1px 1px rgba(0,0,0,.25));
+}
+.cell.track.own-red.safe::after,
+.cell.track.own-green.safe::after,
+.cell.track.own-yellow.safe::after,
+.cell.track.own-blue.safe::after { filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); opacity: .92; }
+.cell.home-red { background: linear-gradient(180deg,#f0555a,#e5484d); }
+.cell.home-green { background: linear-gradient(180deg,#39b779,#2fa36b); }
+.cell.home-yellow { background: linear-gradient(180deg,#f5bb45,#eeab2e); }
+.cell.home-blue { background: linear-gradient(180deg,#4f8cf5,#3d7ff0); }
+.cell.center { background: #ffffff; }
+
+.base-yard {
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 3px rgba(255,255,255,.6), 0 6px 14px rgba(0,0,0,.18);
+}
+.yard-red { background: linear-gradient(160deg,#ff7373,#e5484d); }
+.yard-green { background: linear-gradient(160deg,#4ed095,#2fa36b); }
+.yard-yellow { background: linear-gradient(160deg,#ffd166,#eeab2e); }
+.yard-blue { background: linear-gradient(160deg,#79aaff,#3d7ff0); }
+.yard-inner {
+  position: absolute; inset: 15%;
+  background: #ffffff;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 2px rgba(0,0,0,.05), 0 2px 6px rgba(0,0,0,.18);
+}
+.yard-nest {
+  position: absolute; width: 24%; height: 24%;
+  transform: translate(-50%,-50%);
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: inset 0 0 0 4px rgba(0,0,0,.10), inset 0 3px 6px rgba(0,0,0,.18);
+}
+.yard-red .yard-nest { box-shadow: inset 0 0 0 4px #e5484d, inset 0 3px 7px rgba(0,0,0,.2); }
+.yard-green .yard-nest { box-shadow: inset 0 0 0 4px #2fa36b, inset 0 3px 7px rgba(0,0,0,.2); }
+.yard-yellow .yard-nest { box-shadow: inset 0 0 0 4px #eeab2e, inset 0 3px 7px rgba(0,0,0,.2); }
+.yard-blue .yard-nest { box-shadow: inset 0 0 0 4px #3d7ff0, inset 0 3px 7px rgba(0,0,0,.2); }
+
+.token {
+  border: 2px solid #ffffff;
+  box-shadow: 0 4px 8px rgba(0,0,0,.45), inset 0 -3px 4px rgba(0,0,0,.28), inset 0 3px 4px rgba(255,255,255,.55), 0 0 0 1px rgba(0,0,0,.12);
+}
+.token::after {
+  content: ''; position: absolute; inset: 26%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, rgba(255,255,255,.95), rgba(255,255,255,.25) 60%, rgba(255,255,255,0) 70%);
+}
+.token.movable { box-shadow: 0 0 0 3px var(--gold), 0 0 16px 4px rgba(255,207,92,.6), 0 4px 8px rgba(0,0,0,.45); }
+.center-art { border-radius: 6px; box-shadow: inset 0 0 0 2px rgba(255,255,255,.5); }

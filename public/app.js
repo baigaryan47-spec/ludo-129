@@ -86,8 +86,16 @@ function buildBoard() {
 
   for (let s = 0; s < 4; s++) {
     const [r0, c0] = CORNER[s];
-    const yard = el('div', 'base-yard');
-    setRect(yard, r0 + 0.55, c0 + 0.55, 6 - 1.1, 6 - 1.1);
+    const yard = el('div', 'base-yard yard-' + COLORS[s]);
+    setRect(yard, r0 + 0.15, c0 + 0.15, 6 - 0.3, 6 - 0.3);
+    const inner = el('div', 'yard-inner');
+    yard.appendChild(inner);
+    [[25, 25], [25, 75], [75, 25], [75, 75]].forEach(([top, left]) => {
+      const nest = el('div', 'yard-nest');
+      nest.style.top = top + '%';
+      nest.style.left = left + '%';
+      yard.appendChild(nest);
+    });
     board.appendChild(yard);
   }
 
