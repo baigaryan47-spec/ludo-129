@@ -49,6 +49,8 @@ let session = localStorage.getItem('ludo_session') || null;
 let chatSeen = 0;
 let otpContext = 'email';
 let inGroups = false;
+let PACKS = [];
+let pickedPack = null;
 let currentGroup = null;
 let reconnectDelay = 800;
 let pendingRoom = null;
@@ -267,6 +269,7 @@ function renderHeader() {
     $('vipSub').textContent = `${fmt(me.coins)} coins · ${me.wins || 0} wins`;
   }
   $('dailyDot').hidden = !!(me.claimedToday);
+  if (me.admin) $('adminBtn').hidden = false;
   if (me.blocked) $('chatInput') && ($('chatInput').placeholder = 'Chat blocked — use Help line');
 }
 
@@ -481,6 +484,25 @@ function connect() {
         }
         break;
       }
+      case 'store':
+        PACKS = msg.packages || [];
+        renderStore(msg);
+        break;
+      case 'topupSent':
+        $('storeStatus').textContent = `Request ${msg.id} sent — coins come after approval.`;
+        $('txnInput').value = '';
+        toast('Request sent for approval');
+        break;
+      case 'topupApproved':
+        toast(`+${msg.coins} coins approved`);
+        break;
+      case 'adminPing':
+        toast(msg.text);
+        if (!$('adminModal').hidden) send({ t: 'adminTopups' });
+        break;
+      case 'adminTopups':
+        renderAdmin(msg.list || []);
+        break;
       case 'groups':
         renderGroupList(msg.groups || []);
         if (inGroups) show('screen-groups');
@@ -1108,6 +1130,67 @@ $('camBtn').addEventListener('click', () => {
   $('camBtn').classList.toggle('off', !vid.cam);
 });
 
+
+/* ---------------- coin store ---------------- */
+function renderStore(msg) {
+  $('payNum').textContent = msg.payNumber || '';
+  $('payQr').src = `/qr.svg?text=${encodeURIComponent('JazzCash/Easypaisa ' + (msg.payNumber || ''))}`;
+  if (!pickedPack && PACKS.length) pickedPack = PACKS[0].id;
+  const grid = $('packGrid');
+  const frag = document.createDocumentFragment();
+  PACKS.forEach(p => {
+    const b = el('button', 'pack' + (p.id === pickedPack ? ' on' : ''));
+    b.appendChild(el('div', 'pk-coins', fmt(p.coins)));
+    if (p.bonus) b.appendChild(el('div', 'pk-bonus', '+' + fmt(p.bonus) + ' bonus'));
+    b.appendChild(el('div', 'pk-price', 'Rs ' + fmt(p.price)));
+    b.addEventListener('click', () => { pickedPack = p.id; renderStore({ payNumber: msg.payNumber }); });
+    frag.appendChild(b);
+  });
+  grid.replaceChildren(frag);
+  const mine = msg.mine || [];
+  const last = mine[0];
+  if (last && last.status === 'pending') {
+    $('storeStatus').textContent = `Last request ${last.id}: ${last.coins} coins, waiting for approval.`;
+  }
+}
+
+function renderAdmin(list) {
+  const box = $('adminList');
+  if (!list.length) {
+    box.replaceChildren(el('p', 'hint', 'No requests waiting.'));
+  } else {
+    const frag = document.createDocumentFragment();
+    list.forEach(r => {
+      const d = el('div', 'areq');
+      d.appendChild(el('div', '', `${r.name} · ${r.coins} coins · Rs ${r.price}`));
+      d.appendChild(el('div', '', `TID: ${r.txn}`));
+      const row = el('div', 'row2');
+      const yes = el('button', 'btn btn-primary btn-sm', 'Approve');
+      yes.addEventListener('click', () => send({ t: 'adminDecide', id: r.id, approve: true }));
+      const no = el('button', 'btn btn-ghost btn-sm', 'Reject');
+      no.addEventListener('click', () => send({ t: 'adminDecide', id: r.id, approve: false }));
+      row.append(yes, no);
+      d.appendChild(row);
+      frag.appendChild(d);
+    });
+    box.replaceChildren(frag);
+  }
+  $('adminModal').hidden = false;
+}
+
+$('storeBtn').addEventListener('click', () => {
+  $('storeStatus').textContent = '';
+  send({ t: 'store' });
+  $('storeModal').hidden = false;
+});
+$('topupBtn').addEventListener('click', () => {
+  const txn = $('txnInput').value.trim();
+  if (!pickedPack) { $('storeStatus').textContent = 'Pick a package first.'; return; }
+  if (txn.length < 3) { $('storeStatus').textContent = 'Write the transaction ID.'; return; }
+  $('storeStatus').textContent = 'Sending…';
+  send({ t: 'topupRequest', pack: pickedPack, txn });
+});
+$('adminBtn').addEventListener('click', () => send({ t: 'adminTopups' }));
 
 /* ---------------- groups ---------------- */
 function openGroups() {

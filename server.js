@@ -78,6 +78,15 @@ const GIFT_BY_ID = Object.fromEntries(GIFT_CATALOG.map(g => [g.id, g]));
 const FREE_COINS = 300;
 const FREE_COINS_MS = 4 * 3600 * 1000;
 
+const PACKAGES = [
+  { id: 'p1', coins: 1000, bonus: 0, price: 100 },
+  { id: 'p2', coins: 5000, bonus: 500, price: 450 },
+  { id: 'p3', coins: 10000, bonus: 1500, price: 900 },
+  { id: 'p4', coins: 50000, bonus: 10000, price: 4000 },
+  { id: 'p5', coins: 100000, bonus: 30000, price: 7500 }
+];
+const PAY_NUMBER = process.env.PAY_NUMBER || '03446254129';
+
 const COIN_WIN = 50;
 const COIN_HOME = 10;
 const COIN_CAPTURE = 5;
@@ -93,6 +102,13 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 
 let users = {};
 try { users = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8')); } catch { users = {}; }
+
+const TOPUPS_FILE = path.join(DATA_DIR, 'topups.json');
+let topups = [];
+try { topups = JSON.parse(fs.readFileSync(TOPUPS_FILE, 'utf8')); } catch { topups = []; }
+function saveTopups() {
+  try { fs.writeFileSync(TOPUPS_FILE, JSON.stringify(topups.slice(-500))); } catch (e) { console.error('topups save', e.message); }
+}
 
 const GROUPS_FILE = path.join(DATA_DIR, 'groups.json');
 let groups = {};
@@ -242,10 +258,13 @@ function createUser(displayName, key) {
 }
 
 function publicUser(key) {
+  const u0 = users[key];
+  if (!u0) return null;
   const u = users[key];
   if (!u) return null;
   return {
     username: u.name,
+    admin: OWNERS.includes(key),
     coins: u.coins || 0,
     diamonds: u.diamonds || 0,
     vip: !!u.vip,
@@ -741,6 +760,70 @@ async function handle(ws, meta, msg) {
     send(ws, { t: 'freeCoins', coins: FREE_COINS });
     pushProfile(meta.user);
     return;
+  }
+
+  /* ---- coin store ---- */
+  if (msg.t === 'store') {
+    if (!authed(ws, meta)) return;
+    const mine = topups.filter(t => t.user === meta.user).slice(-10).reverse();
+    return send(ws, { t: 'store', packages: PACKAGES, payNumber: PAY_NUMBER, mine });
+  }
+
+  if (msg.t === 'topupRequest') {
+    if (!authed(ws, meta)) return;
+    const pack = PACKAGES.find(p => p.id === String(msg.pack));
+    if (!pack) return send(ws, { t: 'error', message: 'Pick a package' });
+    const txn = String(msg.txn || '').trim().slice(0, 40);
+    if (txn.length < 3) return send(ws, { t: 'error', message: 'Write the transaction ID from your payment' });
+    const pending = topups.filter(t => t.user === meta.user && t.status === 'pending');
+    if (pending.length >= 3) return send(ws, { t: 'error', message: 'You already have 3 requests waiting for approval' });
+    const req = {
+      id: 'TP' + Date.now().toString(36).toUpperCase(),
+      user: meta.user,
+      name: (users[meta.user] && users[meta.user].name) || meta.user,
+      pack: pack.id,
+      coins: pack.coins + pack.bonus,
+      price: pack.price,
+      txn,
+      status: 'pending',
+      at: new Date().toISOString()
+    };
+    topups.push(req);
+    saveTopups();
+    send(ws, { t: 'topupSent', id: req.id });
+    for (const [sock, m] of sockets) {
+      if (m.user && OWNERS.includes(m.user) && sock.readyState === 1) {
+        sock.send(JSON.stringify({ t: 'adminPing', text: `${req.name} ne ${req.coins} coins ke liye ${req.price} PKR bheje — approval ka intezar` }));
+      }
+    }
+    return;
+  }
+
+  if (msg.t === 'adminTopups') {
+    if (!authed(ws, meta) || !OWNERS.includes(meta.user)) return;
+    return send(ws, { t: 'adminTopups', list: topups.filter(t => t.status === 'pending').slice(-50).reverse() });
+  }
+
+  if (msg.t === 'adminDecide') {
+    if (!authed(ws, meta) || !OWNERS.includes(meta.user)) return;
+    const req = topups.find(t => t.id === String(msg.id));
+    if (!req || req.status !== 'pending') return;
+    if (msg.approve) {
+      req.status = 'approved';
+      addCoins(req.user, req.coins);
+      req.decidedAt = new Date().toISOString();
+      saveTopups();
+      for (const [sock, m] of sockets) {
+        if (m.user === req.user && sock.readyState === 1) {
+          sock.send(JSON.stringify({ t: 'topupApproved', coins: req.coins }));
+        }
+      }
+    } else {
+      req.status = 'rejected';
+      req.decidedAt = new Date().toISOString();
+      saveTopups();
+    }
+    return send(ws, { t: 'adminTopups', list: topups.filter(t => t.status === 'pending').slice(-50).reverse() });
   }
 
   /* ---- groups ---- */

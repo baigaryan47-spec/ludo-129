@@ -995,3 +995,25 @@ input::placeholder { color: #5c7590; }
   position: absolute; top: 8px;
   color: var(--gold); font-weight: 800; font-size: 14px;
 }
+
+.store-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 9px; }
+.store-row .btn { padding: 13px 10px; font-size: 14px; }
+.pack-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.pack {
+  border: 2px solid #d6e4f2; border-radius: 13px; padding: 10px 8px;
+  background: linear-gradient(170deg,#fff,#eef5fc); text-align: center; cursor: pointer;
+  font-family: inherit; color: #17324e;
+}
+.pack.on { border-color: #e0a52a; background: #fff5da; }
+.pack .pk-coins { font-size: 16px; font-weight: 800; }
+.pack .pk-bonus { font-size: 11px; color: #1f7a52; font-weight: 700; }
+.pack .pk-price { font-size: 13px; font-weight: 800; color: #a4761a; margin-top: 3px; }
+.pay-box { background: #eef5fc; border-radius: 13px; padding: 12px; text-align: center; }
+.pay-title { font-size: 12px; color: #4a6884; font-weight: 700; }
+.pay-num { font-size: 20px; font-weight: 900; color: #12243a; letter-spacing: .04em; margin: 4px 0 8px; }
+.pay-box img { border-radius: 10px; background: #fff; padding: 4px; }
+.admin-list { display: flex; flex-direction: column; gap: 8px; max-height: 55vh; overflow-y: auto; }
+.areq { background: #eef5fc; border-radius: 12px; padding: 10px 12px; color: #17324e; font-size: 13px; }
+.areq b { color: #12243a; }
+.areq .row2 { display: flex; gap: 8px; margin-top: 8px; }
+.areq .row2 .btn { flex: 1; padding: 9px; font-size: 13px; }

@@ -99,6 +99,11 @@
         <a class="social wa" id="waLink" target="_blank" rel="noopener">💬 <span>WhatsApp</span></a>
       </div>
 
+      <div class="store-row">
+        <button class="btn btn-primary" id="storeBtn">💰 Coin store</button>
+        <button class="btn btn-ghost" id="adminBtn" hidden>📥 Requests</button>
+      </div>
+
       <button class="btn btn-ghost btn-lg" id="groupsBtn" style="margin-top:9px">👥 My groups</button>
 
       <div class="play-box">
@@ -182,6 +187,40 @@
       <div class="daily-grid" id="dailyGrid"></div>
       <p class="hint" id="dailyStatus"></p>
       <button class="btn btn-primary btn-lg" id="claimBtn">Claim today's bonus</button>
+    </div>
+  </div>
+
+  <!-- coin store -->
+  <div class="modal" id="storeModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>Coin store</span>
+        <button class="icon-btn" data-close="storeModal">✕</button>
+      </div>
+      <div class="pack-grid" id="packGrid"></div>
+      <div class="pay-box">
+        <div class="pay-title">Pay on JazzCash / Easypaisa</div>
+        <div class="pay-num" id="payNum">—</div>
+        <img id="payQr" alt="payment QR" width="120" height="120">
+        <p class="hint" style="margin:6px 0 0">Send the amount, then write the transaction ID (TID) below.</p>
+      </div>
+      <label class="field" style="margin-top:10px">
+        <span>Transaction ID</span>
+        <input id="txnInput" type="text" maxlength="40" placeholder="e.g. 12345678901">
+      </label>
+      <button class="btn btn-primary btn-lg" id="topupBtn">Send for approval</button>
+      <p class="hint" id="storeStatus"></p>
+    </div>
+  </div>
+
+  <!-- admin top-ups -->
+  <div class="modal" id="adminModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>Top-up requests</span>
+        <button class="icon-btn" data-close="adminModal">✕</button>
+      </div>
+      <div id="adminList" class="admin-list"></div>
     </div>
   </div>
 
