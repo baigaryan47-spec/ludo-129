@@ -1343,3 +1343,6 @@ body {
 .section-title { color: #ffd98a; }
 .cur { background: rgba(20,1,17,.6); }
 .tagline { color: #d9a9cf; }
+
+/* ad slots stay invisible until data/ads.json has a publisher id */
+.ad-slot { margin: 12px auto 0; max-width: 460px; min-height: 60px; }

@@ -1438,3 +1438,36 @@ boot();
     setTimeout(() => { if (!deferred && isAndroid) show(true); }, 2500);
   }
 })();
+
+/* ---------------- ad slots (activate with data/ads.json) ---------------- */
+(function setupAds() {
+  fetch('/ads.json', { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((cfg) => {
+      const a = cfg && cfg.adsense;
+      if (!a || !a.client) return;                     // no publisher id yet: nothing is shown
+      const s = document.createElement('script');
+      s.async = true;
+      s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + encodeURIComponent(a.client);
+      s.crossOrigin = 'anonymous';
+      document.head.appendChild(s);
+
+      const mount = (hostId, slot) => {
+        const host = document.getElementById(hostId);
+        if (!host || !slot) return;
+        host.hidden = false;
+        const ins = document.createElement('ins');
+        ins.className = 'adsbygoogle';
+        ins.style.display = 'block';
+        ins.setAttribute('data-ad-client', a.client);
+        ins.setAttribute('data-ad-slot', slot);
+        ins.setAttribute('data-ad-format', 'auto');
+        ins.setAttribute('data-full-width-responsive', 'true');
+        host.appendChild(ins);
+        (window.adsbygoogle = window.adsbygoogle || []).push({});
+      };
+      mount('adHome', a.slotHome);
+      mount('adRoom', a.slotRoom);
+    })
+    .catch(() => {});
+})();
