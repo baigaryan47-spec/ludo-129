@@ -88,6 +88,52 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 let users = {};
 try { users = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8')); } catch { users = {}; }
 
+const GROUPS_FILE = path.join(DATA_DIR, 'groups.json');
+let groups = {};
+try { groups = JSON.parse(fs.readFileSync(GROUPS_FILE, 'utf8')); } catch { groups = {}; }
+let groupSaveTimer = null;
+function saveGroups() {
+  clearTimeout(groupSaveTimer);
+  groupSaveTimer = setTimeout(() => {
+    try { fs.writeFileSync(GROUPS_FILE, JSON.stringify(groups)); } catch (e) { console.error('groups save', e.message); }
+  }, 600);
+}
+
+function makeGroupCode() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code;
+  do { code = Array.from({ length: 6 }, () => alphabet[crypto.randomInt(alphabet.length)]).join(''); }
+  while (groups[code]);
+  return code;
+}
+
+const groupSummary = (g, me) => ({
+  code: g.code,
+  name: g.name,
+  count: g.members.length,
+  owner: g.owner === me,
+  last: g.messages.length ? g.messages[g.messages.length - 1].text.slice(0, 60) : ''
+});
+
+function groupDetail(g, me) {
+  return {
+    code: g.code,
+    name: g.name,
+    owner: g.owner === me,
+    ownerName: (users[g.owner] && users[g.owner].name) || g.owner,
+    members: g.members.map(k => ({ name: (users[k] && users[k].name) || k, online: [...sockets.values()].some(m => m.user === k && m.connected !== false) })),
+    messages: g.messages.slice(-100).map(m => ({ name: m.name, text: m.text, at: m.at, mine: m.user === me }))
+  };
+}
+
+function groupBroadcast(g, onlyOpen) {
+  for (const [sock, m] of sockets) {
+    if (!m.user || !g.members.includes(m.user) || sock.readyState !== 1) continue;
+    if (onlyOpen && m.group !== g.code) continue;
+    sock.send(JSON.stringify({ t: 'group', group: groupDetail(g, m.user) }));
+  }
+}
+
 let tickets = [];
 try { tickets = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'tickets.json'), 'utf8')); } catch { tickets = []; }
 
@@ -689,6 +735,83 @@ async function handle(ws, meta, msg) {
     send(ws, { t: 'freeCoins', coins: FREE_COINS });
     pushProfile(meta.user);
     return;
+  }
+
+  /* ---- groups ---- */
+  if (msg.t === 'groups') {
+    if (!authed(ws, meta)) return;
+    const mine = Object.values(groups).filter(g => g.members.includes(meta.user));
+    return send(ws, { t: 'groups', groups: mine.map(g => groupSummary(g, meta.user)) });
+  }
+
+  if (msg.t === 'groupCreate') {
+    if (!authed(ws, meta)) return;
+    const name = String(msg.name || '').trim().slice(0, 30);
+    if (name.length < 2) return send(ws, { t: 'error', message: 'Give the group a name' });
+    const code = makeGroupCode();
+    groups[code] = { code, name, owner: meta.user, members: [meta.user], messages: [], created: new Date().toISOString() };
+    saveGroups();
+    const mine = Object.values(groups).filter(g => g.members.includes(meta.user));
+    send(ws, { t: 'groups', groups: mine.map(g => groupSummary(g, meta.user)) });
+    return send(ws, { t: 'groupCreated', code });
+  }
+
+  if (msg.t === 'groupJoin') {
+    if (!authed(ws, meta)) return;
+    const code = String(msg.code || '').trim().toUpperCase();
+    const g = groups[code];
+    if (!g) return send(ws, { t: 'error', message: 'No group with that code' });
+    if (!g.members.includes(meta.user)) {
+      if (g.members.length >= 200) return send(ws, { t: 'error', message: 'This group is full' });
+      g.members.push(meta.user);
+      g.messages.push({ user: 'system', name: 'Group', text: `${(users[meta.user] && users[meta.user].name) || meta.user} joined`, at: Date.now() });
+      saveGroups();
+    }
+    meta.group = code;
+    groupBroadcast(g, false);
+    return send(ws, { t: 'group', group: groupDetail(g, meta.user) });
+  }
+
+  if (msg.t === 'groupOpen') {
+    if (!authed(ws, meta)) return;
+    const g = groups[String(msg.code || '').trim().toUpperCase()];
+    if (!g || !g.members.includes(meta.user)) return send(ws, { t: 'error', message: 'No group with that code' });
+    meta.group = g.code;
+    return send(ws, { t: 'group', group: groupDetail(g, meta.user) });
+  }
+
+  if (msg.t === 'groupClose') {
+    meta.group = null;
+    return;
+  }
+
+  if (msg.t === 'groupMsg') {
+    if (!authed(ws, meta)) return;
+    const g = groups[String(msg.code || '').trim().toUpperCase()];
+    if (!g || !g.members.includes(meta.user)) return;
+    const text = String(msg.text || '').slice(0, 300).trim();
+    if (!text) return;
+    if (hasBadWords(text)) return send(ws, { t: 'error', message: 'Bad language is not allowed' });
+    g.messages.push({ user: meta.user, name: (users[meta.user] && users[meta.user].name) || meta.user, text, at: Date.now() });
+    if (g.messages.length > 200) g.messages.shift();
+    saveGroups();
+    groupBroadcast(g, true);
+    return;
+  }
+
+  if (msg.t === 'groupLeave') {
+    if (!authed(ws, meta)) return;
+    const g = groups[String(msg.code || '').trim().toUpperCase()];
+    if (!g) return;
+    g.members = g.members.filter(k => k !== meta.user);
+    g.messages.push({ user: 'system', name: 'Group', text: `${(users[meta.user] && users[meta.user].name) || meta.user} left`, at: Date.now() });
+    if (!g.members.length) delete groups[g.code];
+    saveGroups();
+    meta.group = null;
+    groupBroadcast(g, false);
+    send(ws, { t: 'groupLeft' });
+    const mine = Object.values(groups).filter(x => x.members.includes(meta.user));
+    return send(ws, { t: 'groups', groups: mine.map(x => groupSummary(x, meta.user)) });
   }
 
   /* ---- rooms ---- */

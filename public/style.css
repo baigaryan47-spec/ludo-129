@@ -894,3 +894,56 @@ input::placeholder { color: #5c7590; }
 }
 .social.fb { background: linear-gradient(160deg, #2b4b8f, #1b3159); }
 .social.wa { background: linear-gradient(160deg, #1f7a52, #14543a); }
+
+/* groups */
+.groups-head {
+  display: flex; align-items: center; justify-content: space-between;
+  font-weight: 800; font-size: 17px; margin-bottom: 12px;
+}
+.group-wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.group-wrap .chat-head { border-bottom: 1px solid var(--line); }
+.group-wrap .chat-head span { flex: 1; text-align: center; font-size: 15px; }
+.group-meta { padding: 6px 14px; color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--line); }
+.group-wrap .chat-body { flex: 1; }
+#groupCreateRow { margin-bottom: 14px; }
+.gitem {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--card); border: 1px solid var(--line);
+  border-radius: 13px; padding: 12px 14px; cursor: pointer;
+}
+.gitem .g-av {
+  width: 36px; height: 36px; border-radius: 50%;
+  background: linear-gradient(160deg,#2b4a6d,#1b3350);
+  display: grid; place-items: center; font-weight: 800; font-size: 14px;
+}
+.gitem .g-txt { min-width: 0; flex: 1; }
+.gitem .g-name { font-weight: 700; font-size: 14px; }
+.gitem .g-last { color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+.gitem .g-count { color: var(--gold); font-size: 12px; font-weight: 700; }
+
+.contact-line {
+  display: block;
+  text-align: center;
+  text-decoration: none;
+  color: var(--muted);
+  font-size: 12.5px;
+  margin: 10px 0 0;
+}
+.contact-line b { color: var(--text); }
+.help-contact {
+  display: block;
+  text-align: center;
+  text-decoration: none;
+  background: #e8f2ff;
+  border: 1px solid #c3d5e6;
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 12px;
+  color: #17324e;
+  font-weight: 700;
+  font-size: 14px;
+}
+.help-contact span { display: block; font-weight: 500; font-size: 12px; color: #4a6884; margin-top: 2px; }
+
+.logo h1.brand { font-size: 46px; letter-spacing: -0.01em; }
+@media (max-width: 360px) { .logo h1.brand { font-size: 40px; } }

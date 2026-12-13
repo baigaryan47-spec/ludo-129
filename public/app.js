@@ -48,6 +48,8 @@ let me = null;            // { username, coins }
 let session = localStorage.getItem('ludo_session') || null;
 let chatSeen = 0;
 let otpContext = 'email';
+let inGroups = false;
+let currentGroup = null;
 let reconnectDelay = 800;
 let pendingRoom = null;
 
@@ -223,9 +225,10 @@ function render() {
   if (!me) { show('screen-login'); return; }
   renderHeader();
 
-  if (!room) { show('screen-home'); return; }
+  if (!room) { if (!inGroups) show('screen-home'); return; }
 
   const inGame = room.started;
+  if (inGroups) return;
   show(inGame ? 'screen-game' : 'screen-lobby');
 
   if (inGame) {
@@ -478,6 +481,24 @@ function connect() {
         }
         break;
       }
+      case 'groups':
+        renderGroupList(msg.groups || []);
+        if (inGroups) show('screen-groups');
+        break;
+      case 'group':
+        currentGroup = msg.group;
+        renderGroup();
+        break;
+      case 'groupCreated':
+        $('groupNameInput').value = '';
+        $('groupCreateRow').hidden = true;
+        toast('Group created');
+        break;
+      case 'groupLeft':
+        currentGroup = null;
+        send({ t: 'groups' });
+        show('screen-groups');
+        break;
       case 'otpSent':
         if (otpContext === 'email') {
           $('emailStep2').hidden = false;
@@ -697,7 +718,7 @@ $('backHomeBtn').addEventListener('click', leaveRoom);
 
 $('shareBtn').addEventListener('click', async () => {
   const url = `${location.origin}/?room=${room.code}`;
-  const text = `Play Ludo with me — room ${room.code}`;
+  const text = `Play 129 Ludo with me — room ${room.code}`;
   if (navigator.share) {
     try { await navigator.share({ title: 'Ludo', text, url }); return; } catch {}
   }
@@ -1069,6 +1090,80 @@ $('camBtn').addEventListener('click', () => {
 });
 
 
+/* ---------------- groups ---------------- */
+function openGroups() {
+  inGroups = true;
+  send({ t: 'groups' });
+  show('screen-groups');
+}
+
+function renderGroupList(list) {
+  const ul = $('groupList');
+  if (!list.length) {
+    ul.replaceChildren(el('li', 'empty', 'No groups yet — create one below.'));
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  list.forEach(g => {
+    const li = el('li', 'gitem');
+    const av = el('span', 'g-av', g.name.slice(0, 1).toUpperCase());
+    const txt = el('span', 'g-txt');
+    txt.appendChild(el('div', 'g-name', g.name));
+    txt.appendChild(el('div', 'g-last', g.last || 'no messages yet'));
+    const cnt = el('span', 'g-count', g.count + ' 👤');
+    li.append(av, txt, cnt);
+    li.addEventListener('click', () => send({ t: 'groupOpen', code: g.code }));
+    frag.appendChild(li);
+  });
+  ul.replaceChildren(frag);
+}
+
+function renderGroup() {
+  if (!currentGroup) return;
+  $('groupTitle').textContent = currentGroup.name;
+  $('groupMeta').textContent = `${currentGroup.members.length} members · code ${currentGroup.code}` + (currentGroup.owner ? ' · you are the admin' : '');
+  const body = $('groupBody');
+  const atBottom = body.scrollTop + body.clientHeight >= body.scrollHeight - 40;
+  const frag = document.createDocumentFragment();
+  currentGroup.messages.forEach(m => {
+    if (m.user === 'system') { frag.appendChild(el('div', 'chat-msg system', m.text)); return; }
+    const node = el('div', 'chat-msg' + (m.mine ? ' mine' : ''));
+    node.appendChild(el('span', 'who', m.name));
+    node.appendChild(document.createTextNode(m.text));
+    frag.appendChild(node);
+  });
+  body.replaceChildren(frag);
+  if (atBottom) body.scrollTop = body.scrollHeight;
+  show('screen-group');
+}
+
+$('groupsBtn').addEventListener('click', openGroups);
+$('groupsBack').addEventListener('click', () => { inGroups = false; render(); });
+$('groupsNew').addEventListener('click', () => { $('groupCreateRow').hidden = !$('groupCreateRow').hidden; });
+$('groupCreateBtn').addEventListener('click', () => {
+  const name = $('groupNameInput').value.trim();
+  if (name.length < 2) { toast('Give the group a name'); return; }
+  send({ t: 'groupCreate', name });
+});
+$('groupJoinBtn').addEventListener('click', () => {
+  const code = $('groupCodeInput').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length < 4) { toast('Enter the group code'); return; }
+  send({ t: 'groupJoin', code });
+});
+$('groupBack').addEventListener('click', () => { send({ t: 'groupClose' }); currentGroup = null; show('screen-groups'); send({ t: 'groups' }); });
+$('groupLeave').addEventListener('click', () => {
+  if (!currentGroup) return;
+  send({ t: 'groupLeave', code: currentGroup.code });
+});
+$('groupForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const input = $('groupInput');
+  const text = input.value.trim();
+  if (!text || !currentGroup) return;
+  send({ t: 'groupMsg', code: currentGroup.code, text });
+  input.value = '';
+});
+
 /* ---------------- social links ---------------- */
 fetch('/links.json').then(r => r.json()).then(links => {
   const fb = $('fbLink'), wa = $('waLink');
@@ -1076,6 +1171,21 @@ fetch('/links.json').then(r => r.json()).then(links => {
   const waUrl = links.whatsapp || links.support;
   if (waUrl) wa.href = waUrl; else wa.style.display = 'none';
   if (links.facebook || waUrl) $('socialRow').hidden = false;
+
+  if (links.ownerName && links.ownerPhone) {
+    const href = 'https://wa.me/' + (links.ownerPhoneRaw || '').replace(/[^0-9]/g, '');
+    const line = $('contactLine');
+    line.href = href;
+    line.replaceChildren(el('b', '', links.ownerName), document.createTextNode(' · ' + links.ownerPhone));
+    line.hidden = false;
+    const hc = $('helpContact');
+    hc.href = href;
+    hc.replaceChildren(
+      document.createTextNode(links.ownerName),
+      el('span', '', links.ownerPhone + ' — tap to message on WhatsApp')
+    );
+    hc.hidden = false;
+  }
 }).catch(() => {});
 
 /* ---------------- boot ---------------- */

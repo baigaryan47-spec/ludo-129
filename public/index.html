@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
 <meta name="theme-color" content="#0d1b2a">
-<title>Ludo — Play Online</title>
+<title>129 Ludo — Live</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -15,8 +15,8 @@
     <div class="home-wrap">
       <div class="logo">
         <div class="logo-dice" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-        <h1>Ludo</h1>
-        <p class="tagline">Play online with friends</p>
+        <h1 class="brand">129 Ludo</h1>
+        <p class="tagline">Live Ludo with friends</p>
       </div>
 
       <p class="eyebrow" style="margin-bottom:10px">SIGN IN · OR CREATE YOUR ACCOUNT</p>
@@ -92,10 +92,14 @@
         </button>
       </div>
 
+      <a class="contact-line" id="contactLine" hidden target="_blank" rel="noopener"></a>
+
       <div class="social-row" id="socialRow" hidden>
         <a class="social fb" id="fbLink" target="_blank" rel="noopener">📘 <span>Facebook</span></a>
         <a class="social wa" id="waLink" target="_blank" rel="noopener">💬 <span>WhatsApp</span></a>
       </div>
+
+      <button class="btn btn-ghost btn-lg" id="groupsBtn" style="margin-top:9px">👥 My groups</button>
 
       <div class="play-box">
         <button class="btn btn-primary btn-lg" id="createBtn">Create a room</button>
@@ -180,6 +184,47 @@
       <button class="btn btn-primary btn-lg" id="claimBtn">Claim today's bonus</button>
     </div>
   </div>
+
+  <!-- groups list -->
+  <section class="screen" id="screen-groups">
+    <div class="lobby-wrap">
+      <div class="groups-head">
+        <button class="icon-btn" id="groupsBack">←</button>
+        <span>My groups</span>
+        <button class="icon-btn" id="groupsNew">＋</button>
+      </div>
+
+      <div id="groupCreateRow" hidden>
+        <input id="groupNameInput" type="text" maxlength="30" placeholder="Group name" style="margin-bottom:9px">
+        <button class="btn btn-primary" id="groupCreateBtn" style="width:100%">Create group</button>
+      </div>
+
+      <ul class="seat-list" id="groupList"></ul>
+
+      <div class="join-row" style="margin-top:14px">
+        <input id="groupCodeInput" type="text" maxlength="6" placeholder="GROUP CODE" autocapitalize="characters" spellcheck="false">
+        <button class="btn btn-ghost" id="groupJoinBtn">Join</button>
+      </div>
+      <p class="hint">A group is a shared room like WhatsApp: make one, send the code, and everyone in it chats together.</p>
+    </div>
+  </section>
+
+  <!-- one group -->
+  <section class="screen" id="screen-group">
+    <div class="group-wrap">
+      <div class="chat-head">
+        <button class="icon-btn" id="groupBack">←</button>
+        <span id="groupTitle">Group</span>
+        <button class="btn btn-ghost btn-sm" id="groupLeave">Leave</button>
+      </div>
+      <div class="group-meta" id="groupMeta"></div>
+      <div class="chat-body" id="groupBody"></div>
+      <form class="chat-form" id="groupForm">
+        <input id="groupInput" type="text" maxlength="300" placeholder="Message the group…" autocomplete="off">
+        <button class="btn btn-primary btn-sm" type="submit">Send</button>
+      </form>
+    </div>
+  </section>
 
   <!-- email verification -->
   <div class="modal" id="emailModal" hidden>
@@ -281,6 +326,7 @@
         <span>Help line</span>
         <button class="icon-btn" data-close="helpModal">✕</button>
       </div>
+      <a class="help-contact" id="helpContact" hidden target="_blank" rel="noopener"></a>
       <div class="help-qr">
         <img id="qrImg" alt="QR code" width="180" height="180">
         <p class="hint">Scan to open Ludo on another phone.</p>
