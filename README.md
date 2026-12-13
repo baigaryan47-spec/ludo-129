@@ -52,7 +52,8 @@ Google sign-in, the other game tiles, a permanent domain and hosting.
 The app is a single Node process; any Node host runs it. Two ready-made setups are in the repo:
 
 - **Render** — `render.yaml` blueprint: create a free Render account, point it at this repo, and it builds and
-  starts with a 1 GB disk mounted at `/app/data` so accounts, groups and top-ups survive restarts.
+  starts for free. To keep accounts, groups and top-ups across restarts, switch the service to the Starter plan and
+  add a disk mounted at `/opt/render/project/src/data` (the free plan has no disk).
 - **Fly.io** — `fly.toml` + `Dockerfile`: `fly launch --copy-config` then `fly deploy`, with a volume for `/app/data`.
 
 Environment variables to set on the host:
