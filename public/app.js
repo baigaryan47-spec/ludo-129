@@ -1069,6 +1069,15 @@ $('camBtn').addEventListener('click', () => {
 });
 
 
+/* ---------------- social links ---------------- */
+fetch('/links.json').then(r => r.json()).then(links => {
+  const fb = $('fbLink'), wa = $('waLink');
+  if (links.facebook) fb.href = links.facebook; else fb.style.display = 'none';
+  const waUrl = links.whatsapp || links.support;
+  if (waUrl) wa.href = waUrl; else wa.style.display = 'none';
+  if (links.facebook || waUrl) $('socialRow').hidden = false;
+}).catch(() => {});
+
 /* ---------------- boot ---------------- */
 function boot() {
   buildBoard();

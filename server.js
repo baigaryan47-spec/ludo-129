@@ -921,6 +921,13 @@ const PUBLIC = path.join(__dirname, 'public');
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
 
+  if (url.pathname === '/links.json') {
+    let links = {};
+    try { links = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'links.json'), 'utf8')); } catch {}
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' });
+    return res.end(JSON.stringify(links));
+  }
+
   if (url.pathname === '/rtc.json') {
     const ice = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }];
     if (process.env.TURN_URL) {

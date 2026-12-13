@@ -880,3 +880,17 @@ input::placeholder { color: #5c7590; }
   border: 1.5px solid #c3d5e6;
 }
 .modal-card input::placeholder { color: #90a8bf; }
+
+.social-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 0; }
+.social {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  text-decoration: none;
+  border-radius: 12px;
+  padding: 11px 8px;
+  font-size: 13px;
+  font-weight: 700;
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+.social.fb { background: linear-gradient(160deg, #2b4b8f, #1b3159); }
+.social.wa { background: linear-gradient(160deg, #1f7a52, #14543a); }
