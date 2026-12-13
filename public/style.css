@@ -1349,3 +1349,61 @@ body {
 
 .legal-links { text-align: center; font-size: 12.5px; margin: 16px 0 2px; color: #a2739a; }
 .legal-links a { color: #ffd98a; text-decoration: none; }
+
+/* ---------- avatars + friends ---------- */
+.av {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; border-radius: 50%;
+  background: linear-gradient(160deg, #ffd35c, #d98a1c);
+  color: #2a1a00; font-weight: 800; font-size: 15px;
+  background-size: cover; background-position: center;
+  box-shadow: inset 0 -2px 0 rgba(0,0,0,.25), 0 2px 6px rgba(0,0,0,.4);
+  flex: 0 0 auto; overflow: hidden;
+}
+.av-emoji { font-size: 17px; }
+.av-img { background-color: #1a0215; }
+.av-sm { width: 28px; height: 28px; font-size: 13px; }
+.avatar.av-host, .avatar { padding: 0; overflow: hidden; }
+.avatar > .av { width: 100%; height: 100%; box-shadow: none; background-color: transparent; }
+.avatar > .av.av-letter { background: transparent; color: #2a1a00; }
+
+.avatar-pick { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 14px; }
+.avatar-big { width: 84px; height: 84px; border-radius: 50%; overflow: hidden; }
+.avatar-big .av { width: 84px; height: 84px; font-size: 34px; }
+.avatar-presets { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; width: 100%; }
+.av-opt {
+  aspect-ratio: 1; border-radius: 12px; border: 1px solid #c9d6e4;
+  background: #eef4fb; font-size: 19px; cursor: pointer; padding: 0;
+}
+.av-opt:active { transform: scale(.94); }
+.avatar-actions { display: flex; align-items: center; gap: 12px; }
+.avatar-actions .btn { width: auto; }
+.avatar-upload { cursor: pointer; }
+
+.friend-add { display: flex; gap: 8px; margin-bottom: 10px; }
+.friend-add input {
+  flex: 1; border: 1px solid #c9d6e4; border-radius: 10px; padding: 10px 12px;
+  font-family: inherit; font-size: 15px; color: #17324e; background: #fff;
+}
+.friend-add .btn { width: auto; white-space: nowrap; }
+.friend-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.friend-row {
+  display: flex; align-items: center; gap: 10px;
+  background: #f2f7fd; border: 1px solid #d6e2ee; border-radius: 12px; padding: 8px 10px;
+}
+.friend-main { display: flex; flex-direction: column; line-height: 1.25; flex: 1; }
+.friend-main b { color: #17324e; font-size: 14.5px; }
+.friend-sub { font-size: 11.5px; color: #5a7590; }
+.friend-sub.online { color: #1f8a5b; }
+.friend-rm { color: #b23a48; font-size: 12.5px; }
+.friends-btn { font-size: 18px; margin-inline-start: 4px; }
+
+/* ---------- camera filters ---------- */
+.filter-bar { display: flex; gap: 6px; overflow-x: auto; padding: 6px 8px; }
+.filter-bar[hidden] { display: none; }
+.filter-chip {
+  border: 1px solid rgba(255,206,92,.28); background: rgba(20,1,17,.7);
+  color: #fff8fd; font-family: inherit; font-size: 12.5px; font-weight: 700;
+  padding: 6px 11px; border-radius: 999px; white-space: nowrap; cursor: pointer;
+}
+.filter-chip.on { background: linear-gradient(180deg,#ffd873,#e5a01f); color: #3a1d00; border-color: #ffd873; }

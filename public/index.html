@@ -69,7 +69,8 @@
           <span class="cur coin">🪙 <b id="coinBal">0</b></span>
           <span class="cur gem">💎 <b id="gemBal">0</b></span>
           <span class="cur gift">🎁 <b id="giftBal">0</b></span>
-        </div>
+        <button class="icon-btn friends-btn" id="friendsBtn" aria-label="Friends" title="Friends">👥</button>
+      </div>
         <button class="icon-btn" id="logoutBtn" title="Log out">⏻</button>
       </header>
 
@@ -376,10 +377,12 @@
       <span id="videoStatus">Live video</span>
       <div class="video-tools">
         <button class="icon-btn" id="micBtn" title="Microphone">🎤</button>
+        <button class="icon-btn" id="filterBtn" title="Camera filters">✨</button>
         <button class="icon-btn" id="camBtn" title="Camera">📷</button>
         <button class="icon-btn" id="videoClose" title="Close">✕</button>
       </div>
     </div>
+    <div class="filter-bar" id="filterBar" hidden></div>
     <div class="video-grid" id="videoGrid"></div>
   </div>
 
@@ -390,11 +393,43 @@
         <span>Your account</span>
         <button class="icon-btn" data-close="accountModal">✕</button>
       </div>
+      <div class="avatar-pick">
+        <div class="avatar-big" id="avatarBig">L</div>
+        <div class="avatar-presets" id="avatarPresets"></div>
+        <div class="avatar-actions">
+          <label class="btn btn-ghost btn-sm avatar-upload">Upload photo
+            <input type="file" id="avatarFile" accept="image/*" hidden>
+          </label>
+          <button class="linkbtn" id="avatarClear" type="button">Remove picture</button>
+        </div>
+      </div>
       <div class="acct" id="acctBody"></div>
       <button class="btn btn-primary btn-lg" id="cashBtn" style="margin-top:14px">Withdraw earnings</button>
       <button class="btn btn-ghost btn-lg" id="verifyEmailBtn" style="margin-top:8px">Add or verify email</button>
       <button class="btn btn-ghost btn-lg" id="switchAccount" style="margin-top:14px;color:#17324e;border-color:#b9cee2">Switch account</button>
       <p class="hint">Switching signs you out on this phone.</p>
+    </div>
+  </div>
+
+  <!-- friends -->
+  <div class="modal" id="friendsModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>Friends</span>
+        <button class="icon-btn" data-close="friendsModal">✕</button>
+      </div>
+      <div class="friend-add">
+        <input id="friendInput" type="text" maxlength="16" placeholder="Friend's username" autocapitalize="none" spellcheck="false">
+        <button class="btn btn-primary btn-sm" id="friendAddBtn">Add</button>
+      </div>
+      <p class="hint error" id="friendsError" hidden></p>
+      <div id="friendReqsWrap" hidden>
+        <p class="eyebrow">REQUESTS</p>
+        <ul class="friend-list" id="friendReqs"></ul>
+      </div>
+      <p class="eyebrow">MY FRIENDS</p>
+      <ul class="friend-list" id="friendList"></ul>
+      <p class="hint" id="friendsEmpty">No friends yet. Ask a friend for their username and add them here.</p>
     </div>
   </div>
 

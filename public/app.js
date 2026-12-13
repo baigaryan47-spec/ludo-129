@@ -257,7 +257,7 @@ function fmt(n) {
 
 function renderHeader() {
   if (!me) return;
-  $('avatar').textContent = (me.username || 'L').slice(0, 1);
+  paintAvatarInto($('avatar'), me.avatar, me.username);
   $('coinBal').textContent = fmt(me.coins);
   $('gemBal').textContent = fmt(me.diamonds);
   $('giftBal').textContent = fmt(me.giftsTotal || 0);
@@ -312,6 +312,7 @@ function renderLobby() {
     const dot = el('span', 'seat-dot');
     dot.style.background = p ? `var(--${COLORS[p.seat]})` : '#24384f';
     li.appendChild(dot);
+    if (p) li.appendChild(avatarNode(p.avatar, p.name, 'av-sm'));
     li.appendChild(el('span', '', p ? p.name : 'Empty seat'));
     if (p && p.seat === mySeat) li.appendChild(el('span', 'seat-you', 'YOU'));
     if (p && !p.connected) li.appendChild(el('span', 'seat-you', 'offline'));
@@ -568,6 +569,13 @@ function connect() {
       case 'freeCoins':
         toast(`+${msg.coins} free coins`);
         break;
+      case 'friends':
+        renderFriends(msg.friends, msg.note);
+        break;
+      case 'friendsError':
+        const fe = $('friendsError');
+        if (fe) { fe.textContent = msg.message; fe.hidden = false; }
+        break;
       case 'dailyClaimed':
         toast(`Day ${msg.day}: +${msg.coins} coins${msg.diamonds ? ` +${msg.diamonds} diamonds` : ''}`);
         break;
@@ -645,6 +653,7 @@ $('avatar').addEventListener('click', () => {
     row.appendChild(el('b', '', String(v)));
     body.appendChild(row);
   });
+  renderAvatarPick();
   $('accountModal').hidden = false;
 });
 
@@ -1113,6 +1122,7 @@ async function startVideo() {
       return;
     }
   }
+  if (vid.cam) startFilterPipeline(vid.stream);
   vid.on = true;
   vid.mic = true;
   $('camBtn').classList.toggle('off', !vid.cam);
@@ -1125,6 +1135,7 @@ async function startVideo() {
 
 function stopVideo() {
   if (vid.on) send({ t: 'video', on: false });
+  stopFilterPipeline();
   for (const p of vid.peers.values()) { try { p.pc.close(); } catch {} }
   vid.peers.clear();
   if (vid.stream) vid.stream.getTracks().forEach(tr => tr.stop());
@@ -1470,4 +1481,238 @@ boot();
       mount('adRoom', a.slotRoom);
     })
     .catch(() => {});
+})();
+
+/* ---------------- profile picture + friends ---------------- */
+const AVATAR_PRESETS = [
+  ['star', '⭐'], ['crown', '👑'], ['lion', '🦁'], ['tiger', '🐯'],
+  ['rocket', '🚀'], ['fire', '🔥'], ['rose', '🌹'], ['panda', '🐼'],
+  ['unicorn', '🦄'], ['diamond', '💎'], ['dice', '🎲'], ['ghost', '👻']
+];
+
+function avatarNode(value, name, cls) {
+  const n = el('span', 'av ' + (cls || ''));
+  const label = (name || '?').slice(0, 1).toUpperCase();
+  if (value && value.startsWith('data:image/')) {
+    n.classList.add('av-img');
+    n.style.backgroundImage = `url("${value}")`;
+    return n;
+  }
+  const hit = AVATAR_PRESETS.find(p => p[0] === value);
+  n.classList.add(value ? 'av-emoji' : 'av-letter');
+  n.textContent = hit ? hit[1] : label;
+  return n;
+}
+
+function paintAvatarInto(host, value, name) {
+  if (!host) return;
+  const node = avatarNode(value, name);
+  host.replaceChildren(node);
+}
+
+function resizeToDataUrl(file, size = 160, quality = 0.78) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      const ctx = c.getContext('2d');
+      const s = Math.min(img.width, img.height);
+      ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
+    img.src = url;
+  });
+}
+
+/* avatar picker */
+(function setupAvatarPicker() {
+  const big = document.getElementById('avatarBig');
+  const wrap = document.getElementById('avatarPresets');
+  const file = document.getElementById('avatarFile');
+  const clear = document.getElementById('avatarClear');
+  if (!wrap) return;
+
+  AVATAR_PRESETS.forEach(([key, emoji]) => {
+    const b = el('button', 'av-opt', emoji);
+    b.type = 'button';
+    b.dataset.key = key;
+    b.addEventListener('click', () => send({ t: 'avatar.set', avatar: key }));
+    wrap.appendChild(b);
+  });
+
+  if (file) {
+    file.addEventListener('change', async () => {
+      const f = file.files && file.files[0];
+      if (!f) return;
+      try {
+        const dataUrl = await resizeToDataUrl(f);
+        send({ t: 'avatar.set', avatar: dataUrl });
+      } catch {
+        toast('That picture could not be used');
+      }
+      file.value = '';
+    });
+  }
+  if (clear) clear.addEventListener('click', () => send({ t: 'avatar.set', avatar: null }));
+})();
+
+function renderAvatarPick() {
+  const big = document.getElementById('avatarBig');
+  if (!big || !me) return;
+  paintAvatarInto(big, me.avatar, me.username);
+}
+
+/* friends */
+function openFriends() {
+  const m = document.getElementById('friendsModal');
+  if (!m) return;
+  m.hidden = false;
+  const err = document.getElementById('friendsError');
+  if (err) err.hidden = true;
+  send({ t: 'friends.list' });
+}
+
+(function setupFriendsUi() {
+  const btn = document.getElementById('friendsBtn');
+  const add = document.getElementById('friendAddBtn');
+  const input = document.getElementById('friendInput');
+  if (btn) btn.addEventListener('click', openFriends);
+  if (add && input) {
+    add.addEventListener('click', () => {
+      const v = input.value.trim();
+      if (!v) return;
+      send({ t: 'friends.add', username: v });
+      input.value = '';
+    });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') add.click(); });
+  }
+})();
+
+function renderFriends(data, note) {
+  const list = document.getElementById('friendList');
+  const reqsUl = document.getElementById('friendReqs');
+  const reqsWrap = document.getElementById('friendReqsWrap');
+  const empty = document.getElementById('friendsEmpty');
+  if (!list) return;
+
+  const friends = (data && data.friends) || [];
+  const requests = (data && data.requests) || [];
+
+  list.replaceChildren();
+  friends.forEach(f => {
+    const li = el('li', 'friend-row');
+    li.appendChild(avatarNode(f.avatar, f.name, 'av-sm'));
+    const box = el('div', 'friend-main');
+    box.appendChild(el('b', '', f.name));
+    box.appendChild(el('span', 'friend-sub', f.online ? 'online' : 'offline'));
+    li.appendChild(box);
+    const rm = el('button', 'linkbtn friend-rm', 'Remove');
+    rm.type = 'button';
+    rm.addEventListener('click', () => send({ t: 'friends.remove', username: f.name }));
+    li.appendChild(rm);
+    list.appendChild(li);
+  });
+  if (empty) empty.hidden = friends.length > 0;
+
+  if (reqsUl && reqsWrap) {
+    reqsUl.replaceChildren();
+    requests.forEach(r => {
+      const li = el('li', 'friend-row');
+      li.appendChild(avatarNode(r.avatar, r.name, 'av-sm'));
+      const box = el('div', 'friend-main');
+      box.appendChild(el('b', '', r.name));
+      box.appendChild(el('span', 'friend-sub', 'wants to be friends'));
+      li.appendChild(box);
+      const ok = el('button', 'btn btn-primary btn-sm', 'Accept');
+      ok.type = 'button';
+      ok.addEventListener('click', () => send({ t: 'friends.accept', username: r.name }));
+      li.appendChild(ok);
+      reqsUl.appendChild(li);
+    });
+    reqsWrap.hidden = requests.length === 0;
+  }
+
+  if (note) toast(note);
+}
+
+/* ---------------- camera filters ---------------- */
+const CAM_FILTERS = [
+  ['none', 'Normal', 'none'],
+  ['soft', 'Soft', 'saturate(1.15) brightness(1.08) contrast(0.97) blur(0.4px)'],
+  ['warm', 'Warm', 'saturate(1.3) sepia(0.18) brightness(1.06)'],
+  ['cool', 'Cool', 'saturate(1.12) hue-rotate(-8deg) brightness(1.03)'],
+  ['bw', 'B&W', 'grayscale(1) contrast(1.12)'],
+  ['fun', 'Fun', 'saturate(1.6) contrast(1.18) hue-rotate(14deg)']
+];
+let camFilter = 'none';
+let filterPipe = null;
+
+function camFilterCss() {
+  const hit = CAM_FILTERS.find(f => f[0] === camFilter) || CAM_FILTERS[0];
+  return hit[2];
+}
+
+function startFilterPipeline(stream) {
+  const cam = stream.getVideoTracks()[0];
+  if (!cam || !HTMLCanvasElement.prototype.captureStream) return;
+  try {
+    const src = document.createElement('video');
+    src.muted = true;
+    src.playsInline = true;
+    src.srcObject = stream;
+    src.play().catch(() => {});
+    const canvas = document.createElement('canvas');
+    canvas.width = 320; canvas.height = 240;
+    const ctx = canvas.getContext('2d');
+    filterPipe = { src, canvas, ctx, raf: 0, stream: null };
+    const draw = () => {
+      if (!filterPipe) return;
+      if (src.videoWidth && (canvas.width !== src.videoWidth || canvas.height !== src.videoHeight)) {
+        canvas.width = src.videoWidth;
+        canvas.height = src.videoHeight;
+      }
+      try {
+        ctx.filter = camFilterCss();
+        ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
+      } catch {}
+      filterPipe.raf = requestAnimationFrame(draw);
+    };
+    draw();
+    const out = canvas.captureStream(18);
+    filterPipe.stream = out;
+    stream.removeTrack(cam);
+    cam.stop();
+    stream.addTrack(out.getVideoTracks()[0]);
+  } catch {
+    filterPipe = null;
+  }
+}
+
+function stopFilterPipeline() {
+  if (!filterPipe) return;
+  cancelAnimationFrame(filterPipe.raf);
+  try { filterPipe.stream && filterPipe.stream.getTracks().forEach(t => t.stop()); } catch {}
+  try { filterPipe.src.srcObject = null; } catch {}
+  filterPipe = null;
+}
+
+(function setupFilterBar() {
+  const bar = document.getElementById('filterBar');
+  const btn = document.getElementById('filterBtn');
+  if (!bar || !btn) return;
+  CAM_FILTERS.forEach(([key, label]) => {
+    const b = el('button', 'filter-chip' + (key === camFilter ? ' on' : ''), label);
+    b.type = 'button';
+    b.dataset.key = key;
+    b.addEventListener('click', () => {
+      camFilter = key;
+      [...bar.children].forEach(c => c.classList.toggle('on', c.dataset.key === key));
+    });
+    bar.appendChild(b);
+  });
+  btn.addEventListener('click', () => { bar.hidden = !bar.hidden; });
 })();

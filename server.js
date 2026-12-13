@@ -265,6 +265,9 @@ function createUser(displayName, key) {
     giftsSent: 0,
     earnings: 0,
     withdrawn: 0,
+    avatar: null,
+    friends: [],
+    friendReqs: [],
     email: null,
     emailVerified: false,
     freeClaimAt: 0,
@@ -276,6 +279,40 @@ function createUser(displayName, key) {
   };
 }
 
+const PRESET_AVATARS = ['star','crown','lion','tiger','rocket','fire','rose','panda','unicorn','diamond','dice','ghost'];
+
+function onlineSet() {
+  const set = new Set();
+  for (const [, meta] of sockets) if (meta.user) set.add(meta.user);
+  return set;
+}
+
+function friendPayload(key) {
+  const u = users[key];
+  if (!u) return { friends: [], requests: [] };
+  const online = onlineSet();
+  const friends = (u.friends || []).filter(k => users[k]).map(k => ({
+    name: users[k].name,
+    avatar: users[k].avatar || null,
+    online: online.has(k),
+    vip: !!users[k].vip,
+    wins: users[k].wins || 0
+  }));
+  const requests = (u.friendReqs || []).filter(k => users[k]).map(k => ({
+    name: users[k].name,
+    avatar: users[k].avatar || null,
+    online: online.has(k)
+  }));
+  return { friends, requests };
+}
+
+function pushFriendsTo(key) {
+  const payload = { t: 'friends', friends: friendPayload(key) };
+  for (const [ws, meta] of sockets) {
+    if (meta.user === key && ws.readyState === 1) ws.send(JSON.stringify(payload));
+  }
+}
+
 function publicUser(key) {
   const u0 = users[key];
   if (!u0) return null;
@@ -283,6 +320,7 @@ function publicUser(key) {
   if (!u) return null;
   return {
     username: u.name,
+    avatar: u.avatar || null,
     admin: OWNERS.includes(key),
     coins: u.coins || 0,
     diamonds: u.diamonds || 0,
@@ -559,6 +597,7 @@ function publicRoom(room, you) {
     players: room.players.map(p => p && {
       seat: p.seat,
       name: p.name,
+      avatar: users[p.user] ? (users[p.user].avatar || null) : null,
       coins: users[p.user] ? users[p.user].coins : p.coins || 0,
       connected: p.connected,
       tokens: p.s.slice()
@@ -780,6 +819,96 @@ async function handle(ws, meta, msg) {
     saveUsers();
     send(ws, { t: 'freeCoins', coins: FREE_COINS });
     pushProfile(meta.user);
+    return;
+  }
+
+  /* ---- profile picture + friends ---- */
+  if (msg.t === 'avatar.set') {
+    if (!authed(ws, meta)) return;
+    const u = users[meta.user];
+    let avatar = msg.avatar == null ? null : String(msg.avatar);
+    if (avatar) {
+      const isPhoto = /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(avatar);
+      const isPreset = /^[a-z0-9_-]{1,24}$/.test(avatar);
+      if (!isPhoto && !isPreset) return send(ws, { t: 'error', message: 'That picture could not be used' });
+      if (isPhoto && avatar.length > 220000) return send(ws, { t: 'error', message: 'Picture is too big — try a smaller one' });
+      if (isPreset && !PRESET_AVATARS.includes(avatar)) return send(ws, { t: 'error', message: 'Unknown avatar' });
+    }
+    u.avatar = avatar;
+    saveUsers();
+    pushProfile(meta.user);
+    for (const room of rooms.values()) {
+      const p = joined(room).find(x => x.user === meta.user);
+      if (p) broadcast(room);
+    }
+    return;
+  }
+
+  if (msg.t === 'friends.list') {
+    if (!authed(ws, meta)) return;
+    return send(ws, { t: 'friends', friends: friendPayload(meta.user) });
+  }
+
+  if (msg.t === 'friends.add') {
+    if (!authed(ws, meta)) return;
+    const u = users[meta.user];
+    const key = String(msg.username || '').trim().toLowerCase();
+    if (!key) return send(ws, { t: 'friendsError', message: 'Write a username first' });
+    if (key === meta.user) return send(ws, { t: 'friendsError', message: 'That is your own name' });
+    if (!users[key]) return send(ws, { t: 'friendsError', message: 'No player with that username' });
+    u.friends = u.friends || [];
+    u.friendReqs = u.friendReqs || [];
+    if (u.friends.includes(key)) return send(ws, { t: 'friendsError', message: 'Already in your friends' });
+    const other = users[key];
+    other.friendReqs = other.friendReqs || [];
+    if (u.friendReqs.includes(key)) {
+      // they had already asked us — accept instead
+      u.friendReqs = u.friendReqs.filter(x => x !== key);
+      u.friends.push(key);
+      other.friends = other.friends || [];
+      if (!other.friends.includes(meta.user)) other.friends.push(meta.user);
+      saveUsers();
+      send(ws, { t: 'friends', friends: friendPayload(meta.user), note: other.name + ' is now your friend' });
+      pushFriendsTo(key);
+      return;
+    }
+    if (!other.friendReqs.includes(meta.user)) other.friendReqs.push(meta.user);
+    saveUsers();
+    send(ws, { t: 'friends', friends: friendPayload(meta.user), note: 'Request sent to ' + other.name });
+    pushFriendsTo(key);
+    return;
+  }
+
+  if (msg.t === 'friends.accept') {
+    if (!authed(ws, meta)) return;
+    const u = users[meta.user];
+    const key = String(msg.username || '').trim().toLowerCase();
+    u.friendReqs = (u.friendReqs || []).filter(x => x !== key);
+    if (users[key]) {
+      u.friends = u.friends || [];
+      if (!u.friends.includes(key)) u.friends.push(key);
+      const other = users[key];
+      other.friends = other.friends || [];
+      if (!other.friends.includes(meta.user)) other.friends.push(meta.user);
+      saveUsers();
+      pushFriendsTo(key);
+    }
+    send(ws, { t: 'friends', friends: friendPayload(meta.user) });
+    return;
+  }
+
+  if (msg.t === 'friends.remove') {
+    if (!authed(ws, meta)) return;
+    const u = users[meta.user];
+    const key = String(msg.username || '').trim().toLowerCase();
+    u.friends = (u.friends || []).filter(x => x !== key);
+    u.friendReqs = (u.friendReqs || []).filter(x => x !== key);
+    if (users[key]) {
+      users[key].friends = (users[key].friends || []).filter(x => x !== meta.user);
+      pushFriendsTo(key);
+    }
+    saveUsers();
+    send(ws, { t: 'friends', friends: friendPayload(meta.user) });
     return;
   }
 
