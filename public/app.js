@@ -294,6 +294,7 @@ function fmt(n) {
 function renderHeader() {
   if (!me) return;
   paintAvatarInto($('avatar'), me.avatar, me.username);
+  applyDiceSkin();
   $('coinBal').textContent = fmt(me.coins);
   $('gemBal').textContent = fmt(me.diamonds);
   $('giftBal').textContent = fmt(me.giftsTotal || 0);
@@ -615,6 +616,15 @@ function connect() {
       case 'friends':
         renderFriends(msg.friends, msg.note);
         break;
+      case 'shop':
+        renderShop(msg);
+        if (msg.dice && me) { me.dice = msg.dice; me.owned = msg.owned || me.owned; applyDiceSkin(); }
+        break;
+      case 'shopError': {
+        const n = document.getElementById('shopNote');
+        if (n) n.textContent = msg.message;
+        break;
+      }
       case 'promoOk':
         toast(msg.message);
         { const st = document.getElementById('promoStatus'); if (st) st.textContent = msg.message; }
@@ -1927,3 +1937,45 @@ function renderPromoAdmin(list) {
     document.getElementById('msgText').value = '';
   });
 })();
+
+/* ---------------- dice shop ---------------- */
+function openShop() {
+  const m = document.getElementById('shopModal');
+  if (!m) return;
+  m.hidden = false;
+  send({ t: 'shop.list' });
+}
+
+(function setupShop() {
+  const b = document.getElementById('shopBtn');
+  if (b) b.addEventListener('click', openShop);
+})();
+
+function renderShop(msg) {
+  const grid = document.getElementById('shopGrid');
+  const note = document.getElementById('shopNote');
+  if (!grid) return;
+  const owned = msg.owned || ['classic'];
+  const current = msg.dice || 'classic';
+  grid.replaceChildren();
+  (msg.skins || []).forEach(s => {
+    const card = el('button', 'shop-card' + (s.id === current ? ' on' : ''));
+    card.type = 'button';
+    const dice = el('div', 'shop-dice ' + s.id);
+    card.appendChild(dice);
+    card.appendChild(el('b', '', s.name));
+    card.appendChild(el('span', 'price', owned.includes(s.id)
+      ? (s.id === current ? 'in use' : 'owned — tap to use')
+      : fmt(s.price) + ' coins'));
+    card.addEventListener('click', () => {
+      send({ t: owned.includes(s.id) ? 'shop.equip' : 'shop.buy', id: s.id });
+    });
+    grid.appendChild(card);
+  });
+  if (note) note.textContent = msg.note || '';
+}
+
+function applyDiceSkin() {
+  const btn = document.getElementById('diceBtn');
+  if (btn && me) btn.dataset.skin = me.dice || 'classic';
+}

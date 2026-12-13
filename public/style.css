@@ -1458,3 +1458,37 @@ body {
 .stake-opt b { color: #17324e; font-size: 15px; }
 .stake-opt span { color: #5a7590; font-size: 11.5px; }
 .stake-opt:disabled { opacity: .45; }
+
+/* ---------- dice skins ---------- */
+#diceBtn[data-skin="gold"] #pips i.on { background: radial-gradient(circle at 35% 30%, #fff3c4, #b8860b); }
+#diceBtn[data-skin="gold"] { background: linear-gradient(160deg, #ffe9a8, #d4a017) !important; }
+#diceBtn[data-skin="neon"] { background: linear-gradient(160deg, #d8ffe8, #34d399) !important; box-shadow: 0 0 18px rgba(52,211,153,.65) !important; }
+#diceBtn[data-skin="royal"] { background: linear-gradient(160deg, #ffe0e0, #e5484d) !important; }
+#diceBtn[data-skin="royal"] #pips i.on { background: radial-gradient(circle at 35% 30%, #fff, #7a1010); }
+#diceBtn[data-skin="ice"] { background: linear-gradient(160deg, #eaf7ff, #7fd4ff) !important; box-shadow: 0 0 18px rgba(127,212,255,.6) !important; }
+#diceBtn[data-skin="rainbow"] { background: conic-gradient(from 210deg, #ff6b6b, #ffd93d, #6bcB77, #4d96ff, #b06bff, #ff6b6b) !important; }
+#diceBtn[data-skin="rainbow"] #pips i.on { background: #10131a; }
+
+.shop-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+.shop-card {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  background: #f2f7fd; border: 1px solid #d6e2ee; border-radius: 14px; padding: 12px 10px;
+  font-family: inherit; cursor: pointer;
+}
+.shop-card b { color: #17324e; font-size: 13.5px; }
+.shop-card span.price { color: #5a7590; font-size: 11.5px; }
+.shop-card.on { border-color: #e0a52a; box-shadow: 0 0 0 2px rgba(224,165,42,.35); }
+.shop-dice {
+  width: 46px; height: 46px; border-radius: 11px;
+  background: linear-gradient(160deg, #fff, #d8e2ee);
+  box-shadow: inset 0 -3px 0 rgba(0,0,0,.14), 0 3px 8px rgba(0,0,0,.18);
+  position: relative;
+}
+.shop-dice::after {
+  content: ''; position: absolute; inset: 0; border-radius: 11px;
+}
+.shop-dice.gold { background: linear-gradient(160deg, #ffe9a8, #d4a017); }
+.shop-dice.neon { background: linear-gradient(160deg, #d8ffe8, #34d399); }
+.shop-dice.royal { background: linear-gradient(160deg, #ffe0e0, #e5484d); }
+.shop-dice.ice { background: linear-gradient(160deg, #eaf7ff, #7fd4ff); }
+.shop-dice.rainbow { background: conic-gradient(from 210deg, #ff6b6b, #ffd93d, #6bcB77, #4d96ff, #b06bff, #ff6b6b); }

@@ -271,6 +271,8 @@ function createUser(displayName, key) {
     earnings: 0,
     withdrawn: 0,
     avatar: null,
+    dice: 'classic',
+    owned: ['classic'],
     friends: [],
     friendReqs: [],
     email: null,
@@ -283,6 +285,15 @@ function createUser(displayName, key) {
     created: new Date().toISOString()
   };
 }
+
+const DICE_SKINS = [
+  { id: 'classic', name: 'Classic white', price: 0 },
+  { id: 'gold', name: 'Golden', price: 2000 },
+  { id: 'neon', name: 'Neon green', price: 5000 },
+  { id: 'royal', name: 'Royal red', price: 9000 },
+  { id: 'ice', name: 'Ice blue', price: 15000 },
+  { id: 'rainbow', name: 'Rainbow', price: 25000 }
+];
 
 const PRESET_AVATARS = ['star','crown','lion','tiger','rocket','fire','rose','panda','unicorn','diamond','dice','ghost'];
 
@@ -326,6 +337,8 @@ function publicUser(key) {
   return {
     username: u.name,
     avatar: u.avatar || null,
+    dice: u.dice || 'classic',
+    owned: u.owned || ['classic'],
     admin: OWNERS.includes(key),
     coins: u.coins || 0,
     diamonds: u.diamonds || 0,
@@ -926,6 +939,32 @@ async function handle(ws, meta, msg) {
     saveUsers();
     send(ws, { t: 'friends', friends: friendPayload(meta.user) });
     return;
+  }
+
+  /* ---- dice shop ---- */
+  if (msg.t === 'shop.list') {
+    if (!authed(ws, meta)) return;
+    const u = users[meta.user];
+    return send(ws, { t: 'shop', skins: DICE_SKINS, owned: u.owned || ['classic'], dice: u.dice || 'classic' });
+  }
+
+  if (msg.t === 'shop.buy' || msg.t === 'shop.equip') {
+    if (!authed(ws, meta)) return;
+    const u = users[meta.user];
+    const skin = DICE_SKINS.find(x => x.id === String(msg.id));
+    if (!skin) return send(ws, { t: 'shopError', message: 'Unknown dice' });
+    u.owned = u.owned || ['classic'];
+    const has = u.owned.includes(skin.id);
+    if (msg.t === 'shop.buy' && !has) {
+      if ((u.coins || 0) < skin.price) return send(ws, { t: 'shopError', message: 'Not enough coins for this dice' });
+      u.coins -= skin.price;
+      u.owned.push(skin.id);
+    }
+    if (msg.t === 'shop.equip' && !has) return send(ws, { t: 'shopError', message: 'Buy this dice first' });
+    u.dice = skin.id;
+    saveUsers();
+    pushProfile(meta.user);
+    return send(ws, { t: 'shop', skins: DICE_SKINS, owned: u.owned, dice: u.dice, note: skin.name + ' equipped' });
   }
 
   /* ---- promo codes ---- */

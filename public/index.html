@@ -117,6 +117,10 @@
           <span class="q-emoji">🎟️</span>
           <span class="q-label">Promo code</span>
         </button>
+        <button class="quick" id="shopBtn">
+          <span class="q-emoji">🛍️</span>
+          <span class="q-label">Dice shop</span>
+        </button>
         <button class="quick" id="helpBtn">
           <span class="q-emoji">🎧</span>
           <span class="q-label">Help line</span>
@@ -418,6 +422,19 @@
       <button class="btn btn-ghost btn-lg" id="verifyEmailBtn" style="margin-top:8px">Add or verify email</button>
       <button class="btn btn-ghost btn-lg" id="switchAccount" style="margin-top:14px;color:#17324e;border-color:#b9cee2">Switch account</button>
       <p class="hint">Switching signs you out on this phone.</p>
+    </div>
+  </div>
+
+  <!-- dice shop -->
+  <div class="modal" id="shopModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>Dice shop</span>
+        <button class="icon-btn" data-close="shopModal">✕</button>
+      </div>
+      <p class="hint" style="margin-top:0">Buy a dice with coins and it is used in your games. Yours to keep.</p>
+      <div class="shop-grid" id="shopGrid"></div>
+      <p class="hint" id="shopNote"></p>
     </div>
   </div>
 
