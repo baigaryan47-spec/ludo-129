@@ -1244,7 +1244,14 @@ const server = http.createServer((req, res) => {
   }
 
   if (url.pathname === '/ads.txt') {
-    const client = (process.env.ADSENSE_CLIENT || '').replace(/^ca-/, '');
+    let cfgClient = process.env.ADSENSE_CLIENT || '';
+    if (!cfgClient) {
+      try { cfgClient = (JSON.parse(fs.readFileSync(path.join(__dirname, 'ads.config.json'), 'utf8')).adsense || {}).client || ''; } catch {}
+    }
+    if (!cfgClient) {
+      try { cfgClient = (JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'ads.json'), 'utf8')).adsense || {}).client || ''; } catch {}
+    }
+    const client = cfgClient.replace(/^ca-/, '');
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-cache' });
     return res.end(client ? 'google.com, ' + client.replace('pub-', 'pub-') + ', DIRECT, f08c47fec0942fa0\n' : '# ads.txt: added when the AdSense publisher id is set\n');
   }
@@ -1252,6 +1259,12 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/ads.json') {
     let ads = {};
     try { ads = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'ads.json'), 'utf8')); } catch {}
+    if (!ads.adsense || !ads.adsense.client) {
+      try {
+        const repo = JSON.parse(fs.readFileSync(path.join(__dirname, 'ads.config.json'), 'utf8'));
+        if (repo && repo.adsense) ads.adsense = Object.assign({}, ads.adsense || {}, repo.adsense);
+      } catch {}
+    }
     ads.adsense = Object.assign({ client: '', slotHome: '', slotRoom: '' }, ads.adsense || {});
     if (process.env.ADSENSE_CLIENT) ads.adsense.client = process.env.ADSENSE_CLIENT;
     if (process.env.ADSENSE_SLOT_HOME) ads.adsense.slotHome = process.env.ADSENSE_SLOT_HOME;
