@@ -1,10 +1,11 @@
 {
-  "name": "ludo",
+  "name": "ludo-129",
   "version": "1.0.0",
-  "description": "",
+  "description": "129 Ludo \u2014 live 4-player Ludo with rooms, gifts, groups and a coin store",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node server.js"
   },
   "keywords": [],
   "author": "",
@@ -13,5 +14,8 @@
     "nodemailer": "^10.6.6",
     "qrcode": "^1.5.4",
     "ws": "^8.23.2"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }
