@@ -1246,8 +1246,12 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/ads.json') {
     let ads = {};
     try { ads = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'ads.json'), 'utf8')); } catch {}
+    ads.adsense = Object.assign({ client: '', slotHome: '', slotRoom: '' }, ads.adsense || {});
+    if (process.env.ADSENSE_CLIENT) ads.adsense.client = process.env.ADSENSE_CLIENT;
+    if (process.env.ADSENSE_SLOT_HOME) ads.adsense.slotHome = process.env.ADSENSE_SLOT_HOME;
+    if (process.env.ADSENSE_SLOT_ROOM) ads.adsense.slotRoom = process.env.ADSENSE_SLOT_ROOM;
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' });
-    return res.end(JSON.stringify(ads));
+    return res.end(JSON.stringify({ adsense: ads.adsense }));
   }
 
   if (url.pathname === '/rtc.json') {
