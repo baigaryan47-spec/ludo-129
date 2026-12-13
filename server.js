@@ -693,8 +693,18 @@ function authed(ws, meta) {
 async function handle(ws, meta, msg) {
   /* ---- account ---- */
   if (msg.t === 'login' || msg.t === 'register') {
-    const rawName = String(msg.username || '').trim();
+    let rawName = String(msg.username || '').trim();
+    const emailIn = String(msg.email || '').trim().toLowerCase();
     const pw = String(msg.password || '');
+
+    // sign in with an email address (or create an account with one)
+    if (!rawName && emailIn) {
+      if (!emailOk(emailIn)) return send(ws, { t: 'authfail', message: 'That does not look like an email address' });
+      const found = Object.keys(users).find(k => (users[k].email || '') === emailIn);
+      if (found) rawName = users[found].name || found;
+      else if (msg.t === 'login') return send(ws, { t: 'authfail', message: 'No account uses this email — create one below' });
+    }
+
     if (!/^[A-Za-z0-9_]{3,16}$/.test(rawName)) {
       return send(ws, { t: 'authfail', message: 'Username: 3–16 letters, numbers or _' });
     }
@@ -709,6 +719,7 @@ async function handle(ws, meta, msg) {
       users[key] = createUser(rawName, key);
       users[key].salt = salt;
       users[key].hash = hashPw(pw, salt);
+      if (emailIn) users[key].email = emailIn;
       saveUsers();
       user = users[key];
     } else if (!user.hash) {

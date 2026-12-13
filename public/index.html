@@ -33,12 +33,23 @@
         <p class="tagline">Ludo · Live Rooms · Gifts</p>
       </div>
 
-      <p class="eyebrow" style="margin-bottom:10px">SIGN IN · OR CREATE YOUR ACCOUNT</p>
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab on" id="tabSignin">Sign in</button>
+        <button type="button" class="auth-tab" id="tabSignup">Create account</button>
+      </div>
 
       <form id="loginForm" autocomplete="on">
         <label class="field">
-          <span>Username</span>
-          <input id="userInput" type="text" maxlength="16" placeholder="e.g. rehan" autocomplete="username" autocapitalize="none" spellcheck="false">
+          <span id="idLabel">Email or username</span>
+          <input id="userInput" type="text" maxlength="60" placeholder="you@gmail.com or your name" autocomplete="username" autocapitalize="none" spellcheck="false">
+        </label>
+        <label class="field signup-only" hidden>
+          <span>Username (shown in the game)</span>
+          <input id="signupUser" type="text" maxlength="16" placeholder="e.g. rehan" autocapitalize="none" spellcheck="false">
+        </label>
+        <label class="field signup-only" hidden>
+          <span>Email</span>
+          <input id="signupEmail" type="email" maxlength="80" placeholder="you@gmail.com" autocapitalize="none" spellcheck="false">
         </label>
         <label class="field">
           <span>Password</span>
@@ -47,7 +58,7 @@
         <button class="btn btn-primary btn-lg" type="submit" id="playBtn">Play</button>
       </form>
 
-      <p class="hint" id="loginHint">New username? The same form creates your account.</p>
+      <p class="hint" id="loginHint">Sign in with your email or username.</p>
       <p class="hint"><button class="linkbtn" id="forgotBtn" type="button">Forgot password?</button></p>
       <p class="hint error" id="authError" hidden></p>
 

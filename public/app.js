@@ -709,15 +709,29 @@ function flushOutbox() {
 /* ---------------- ui events ---------------- */
 $('loginForm').addEventListener('submit', e => {
   e.preventDefault();
-  const username = $('userInput').value.trim();
   const password = $('passInput').value;
-  if (!username || !password) {
-    $('authError').textContent = 'Enter a username and password';
-    $('authError').hidden = false;
+  const err = (m) => { $('authError').textContent = m; $('authError').hidden = false; };
+  $('authError').hidden = true;
+
+  if (typeof authMode !== 'undefined' && authMode === 'signup') {
+    const username = ($('signupUser') && $('signupUser').value.trim()) || $('userInput').value.trim();
+    const email = ($('signupEmail') && $('signupEmail').value.trim()) || '';
+    if (!username) return err('Choose a username');
+    if (!email || !email.includes('@')) return err('Enter your email address');
+    if (!password) return err('Choose a password');
+    $('playBtn').disabled = true;
+    send({ t: 'register', username, email, password });
+    setTimeout(() => { $('playBtn').disabled = false; }, 1200);
     return;
   }
+
+  const id = $('userInput').value.trim();
+  if (!id || !password) return err('Enter your email or username and password');
   $('playBtn').disabled = true;
-  send({ t: 'login', username, password });
+  const looksEmail = id.includes('@');
+  send(looksEmail
+    ? { t: 'login', email: id, password }
+    : { t: 'login', username: id, password });
   setTimeout(() => { $('playBtn').disabled = false; }, 1200);
 });
 
@@ -1987,3 +2001,31 @@ function applyDiceSkin() {
   const btn = document.getElementById('diceBtn');
   if (btn && me) btn.dataset.skin = me.dice || 'classic';
 }
+
+/* ---------------- sign in / create account ---------------- */
+let authMode = 'signin';
+(function setupAuthTabs() {
+  const t1 = document.getElementById('tabSignin');
+  const t2 = document.getElementById('tabSignup');
+  const hint = document.getElementById('loginHint');
+  const play = document.getElementById('playBtn');
+  const idLabel = document.getElementById('idLabel');
+  const firstInput = document.getElementById('userInput');
+  if (!t1 || !t2) return;
+
+  const paint = () => {
+    const signup = authMode === 'signup';
+    t1.classList.toggle('on', !signup);
+    t2.classList.toggle('on', signup);
+    document.querySelectorAll('.signup-only').forEach(n => { n.hidden = !signup; });
+    if (idLabel) idLabel.textContent = signup ? 'Your name (login name)' : 'Email or username';
+    if (play) play.textContent = signup ? 'Create account' : 'Play';
+    if (hint) hint.textContent = signup
+      ? 'Email is kept on your account; coins, gifts and friends stay yours.'
+      : 'Sign in with your email or username.';
+    if (firstInput) firstInput.placeholder = signup ? 'e.g. rehan' : 'you@gmail.com or your name';
+  };
+  t1.addEventListener('click', () => { authMode = 'signin'; paint(); });
+  t2.addEventListener('click', () => { authMode = 'signup'; paint(); });
+  paint();
+})();

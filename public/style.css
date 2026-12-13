@@ -1561,3 +1561,13 @@ body {
 }
 .token.movable { box-shadow: 0 0 0 3px var(--gold), 0 0 16px 4px rgba(255,207,92,.6), 0 4px 8px rgba(0,0,0,.45); }
 .center-art { border-radius: 6px; box-shadow: inset 0 0 0 2px rgba(255,255,255,.5); }
+
+/* auth tabs */
+.auth-tabs { display: flex; gap: 8px; margin: 0 0 14px; }
+.auth-tab {
+  flex: 1; padding: 11px 10px; border-radius: 12px; cursor: pointer;
+  border: 1px solid rgba(255,206,92,.35); background: rgba(20,1,17,.6);
+  color: #f0c9e8; font-family: inherit; font-size: 14px; font-weight: 700;
+}
+.auth-tab.on { background: linear-gradient(180deg,#ffd873,#e5a01f); color: #3a1d00; border-color: #ffd873; }
+.signup-only[hidden] { display: none; }
