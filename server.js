@@ -58,6 +58,19 @@ const DAILY_REWARDS = [
   { coins: 2400, diamonds: 100 }
 ];
 
+const GIFT_CATALOG = [
+  { id: 'rose', name: 'Rose', emoji: '🌹', price: 50 },
+  { id: 'heart', name: 'Heart', emoji: '💖', price: 120 },
+  { id: 'teddy', name: 'Teddy', emoji: '🧸', price: 300 },
+  { id: 'cake', name: 'Cake', emoji: '🎂', price: 500 },
+  { id: 'crown', name: 'Crown', emoji: '👑', price: 1200 },
+  { id: 'car', name: 'Sports car', emoji: '🏎️', price: 5000 }
+];
+const GIFT_BY_ID = Object.fromEntries(GIFT_CATALOG.map(g => [g.id, g]));
+
+const FREE_COINS = 300;
+const FREE_COINS_MS = 4 * 3600 * 1000;
+
 const COIN_WIN = 50;
 const COIN_HOME = 10;
 const COIN_CAPTURE = 5;
@@ -111,6 +124,9 @@ function createUser(displayName, key) {
     vipLevel: isOwner ? 10 : 0,
     warnings: 0,
     blockedUntil: 0,
+    gifts: {},
+    giftsSent: 0,
+    freeClaimAt: 0,
     streak: 0,
     lastClaim: null,
     wins: 0,
@@ -133,9 +149,18 @@ function publicUser(key) {
     blockedUntil: u.blockedUntil || 0,
     streak: u.streak || 0,
     claimedToday: u.lastClaim === today(),
+    gifts: u.gifts || {},
+    giftsTotal: Object.values(u.gifts || {}).reduce((a, b) => a + b, 0),
+    giftsSent: u.giftsSent || 0,
+    freeReadyIn: Math.max(0, (u.freeClaimAt || 0) + FREE_COINS_MS - Date.now()),
+    freeAmount: FREE_COINS,
     wins: u.wins || 0,
     games: u.games || 0
   };
+}
+
+function pushAll(room) {
+  for (const p of joined(room)) pushProfile(p.user);
 }
 
 function pushProfile(key) {
@@ -536,6 +561,19 @@ function handle(ws, meta, msg) {
     return;
   }
 
+  if (msg.t === 'freecoins') {
+    if (!authed(ws, meta)) return;
+    const u = users[meta.user];
+    const left = (u.freeClaimAt || 0) + FREE_COINS_MS - Date.now();
+    if (left > 0) return send(ws, { t: 'error', message: 'Free coins are still on cooldown' });
+    u.freeClaimAt = Date.now();
+    u.coins = (u.coins || 0) + FREE_COINS;
+    saveUsers();
+    send(ws, { t: 'freeCoins', coins: FREE_COINS });
+    pushProfile(meta.user);
+    return;
+  }
+
   /* ---- rooms ---- */
   if (msg.t === 'create') {
     if (!authed(ws, meta)) return;
@@ -593,6 +631,40 @@ function handle(ws, meta, msg) {
   if (msg.t === 'move') {
     if (!room.started || room.phase !== 'moving' || meta.seat !== room.turnSeat) return;
     applyMove(room, meta.seat, Number(msg.token));
+    return;
+  }
+
+  if (msg.t === 'gift') {
+    const from = room.players[meta.seat];
+    if (!from) return;
+    const gifts = room.gifts || [];
+    const toSeat = Number(msg.to);
+    const to = room.players[toSeat];
+    const gift = GIFT_BY_ID[String(msg.gift)];
+    if (!to || !gift) return send(ws, { t: 'error', message: 'Pick a player and a gift' });
+    if (to.seat === from.seat) return send(ws, { t: 'error', message: 'You cannot gift yourself' });
+    const su = users[from.user];
+    if (!su) return;
+    if ((su.coins || 0) < gift.price) return send(ws, { t: 'error', message: 'Not enough coins for this gift' });
+    su.coins -= gift.price;
+    su.giftsSent = (su.giftsSent || 0) + 1;
+    const tu = users[to.user];
+    if (tu) {
+      tu.gifts = tu.gifts || {};
+      tu.gifts[gift.id] = (tu.gifts[gift.id] || 0) + 1;
+    }
+    saveUsers();
+    room.chat.push({
+      seat: null,
+      name: 'Gift',
+      text: `${from.name} sent ${to.name} a ${gift.name} ${gift.emoji}  (-${gift.price} coins)`,
+      at: Date.now(),
+      system: true,
+      gift: true
+    });
+    if (room.chat.length > 100) room.chat.shift();
+    pushAll(room);
+    broadcast(room);
     return;
   }
 

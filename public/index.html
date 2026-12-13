@@ -44,6 +44,7 @@
         <div class="currencies">
           <span class="cur coin">🪙 <b id="coinBal">0</b></span>
           <span class="cur gem">💎 <b id="gemBal">0</b></span>
+          <span class="cur gift">🎁 <b id="giftBal">0</b></span>
         </div>
         <button class="icon-btn" id="logoutBtn" title="Log out">⏻</button>
       </header>
@@ -75,6 +76,12 @@
           <span class="q-emoji">📅</span>
           <span class="q-label">Daily check-in</span>
           <i class="dot" id="dailyDot" hidden></i>
+        </button>
+        <button class="quick" id="freeBtn">
+          <span class="q-emoji">🪙</span>
+          <span class="q-label" id="freeLabel">Free coins</span>
+          <span class="sub" id="freeSub">+300</span>
+          <i class="dot" id="freeDot" hidden></i>
         </button>
         <button class="quick" id="helpBtn">
           <span class="q-emoji">🎧</span>
@@ -125,6 +132,7 @@
     </div>
 
     <div class="bottom-bar">
+      <button class="chat-btn" id="giftBtn" aria-label="Send a gift">🎁</button>
       <button class="chat-btn" id="chatFab" aria-label="Chat">💬<span class="badge" id="chatBadge" hidden></span></button>
       <div class="turn-info">
         <div class="turn-name" id="turnName">—</div>
@@ -161,6 +169,22 @@
       <div class="daily-grid" id="dailyGrid"></div>
       <p class="hint" id="dailyStatus"></p>
       <button class="btn btn-primary btn-lg" id="claimBtn">Claim today's bonus</button>
+    </div>
+  </div>
+
+  <!-- gift -->
+  <div class="modal" id="giftModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>Send a gift</span>
+        <button class="icon-btn" data-close="giftModal">✕</button>
+      </div>
+      <p class="hint" style="text-align:start;margin:0 0 6px">To</p>
+      <div class="chips" id="giftPlayers"></div>
+      <p class="hint" style="text-align:start;margin:12px 0 6px">Pick a gift — coins are deducted from your balance</p>
+      <div class="gift-grid" id="giftGrid"></div>
+      <p class="hint" id="giftBalance"></p>
+      <p class="hint error" id="giftError" hidden></p>
     </div>
   </div>
 

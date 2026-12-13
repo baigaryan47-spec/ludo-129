@@ -254,6 +254,8 @@ function renderHeader() {
   $('avatar').textContent = (me.username || 'L').slice(0, 1);
   $('coinBal').textContent = fmt(me.coins);
   $('gemBal').textContent = fmt(me.diamonds);
+  $('giftBal').textContent = fmt(me.giftsTotal || 0);
+  renderFree();
   const vip = $('vipCard');
   vip.hidden = !me.vip;
   if (me.vip) {
@@ -262,6 +264,33 @@ function renderHeader() {
   }
   $('dailyDot').hidden = !!(me.claimedToday);
   if (me.blocked) $('chatInput') && ($('chatInput').placeholder = 'Chat blocked — use Help line');
+}
+
+function renderFree() {
+  if (!me) return;
+  const left = me.freeReadyAt ? me.freeReadyAt - Date.now() : 0;
+  const ready = left <= 0;
+  const btn = $('freeBtn');
+  const label = $('freeLabel');
+  if (!btn) return;
+  btn.disabled = !ready;
+  const sub = $('freeSub');
+  if (ready) {
+    label.textContent = 'Free coins';
+    sub.textContent = `+${fmt(me.freeAmount || 300)}`;
+    $('freeDot').hidden = false;
+  } else {
+    label.textContent = 'Free coins';
+    sub.textContent = countdown(left);
+    $('freeDot').hidden = true;
+  }
+}
+
+function countdown(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
 function renderLobby() {
@@ -358,7 +387,7 @@ function renderChat() {
   const frag = document.createDocumentFragment();
   (room.chat || []).forEach(m => {
     if (m.system) {
-      const node = el('div', 'chat-msg system', m.text);
+      const node = el('div', 'chat-msg system' + (m.gift ? ' gift' : ''), m.text);
       frag.appendChild(node);
       return;
     }
@@ -411,6 +440,7 @@ function connect() {
     switch (msg.t) {
       case 'auth':
         me = msg.user;
+        me.freeReadyAt = msg.user.freeReadyIn > 0 ? Date.now() + msg.user.freeReadyIn : 0;
         session = msg.session;
         localStorage.setItem('ludo_session', session);
         localStorage.setItem('ludo_name', msg.user.username);
@@ -448,8 +478,13 @@ function connect() {
       }
       case 'profile':
         me = msg.user;
+        me.freeReadyAt = msg.user.freeReadyIn > 0 ? Date.now() + msg.user.freeReadyIn : 0;
         renderHeader();
         renderDaily();
+        if (!$('giftModal').hidden) renderGiftSheet();
+        break;
+      case 'freeCoins':
+        toast(`+${msg.coins} free coins`);
         break;
       case 'dailyClaimed':
         toast(`Day ${msg.day}: +${msg.coins} coins${msg.diamonds ? ` +${msg.diamonds} diamonds` : ''}`);
@@ -638,6 +673,70 @@ $('dailyBtn').addEventListener('click', () => {
 });
 $('claimBtn').addEventListener('click', () => send({ t: 'daily' }));
 
+$('freeBtn').addEventListener('click', () => send({ t: 'freecoins' }));
+
+/* ---------------- gifts ---------------- */
+const GIFTS = [
+  { id: 'rose', name: 'Rose', emoji: '🌹', price: 50 },
+  { id: 'heart', name: 'Heart', emoji: '💖', price: 120 },
+  { id: 'teddy', name: 'Teddy', emoji: '🧸', price: 300 },
+  { id: 'cake', name: 'Cake', emoji: '🎂', price: 500 },
+  { id: 'crown', name: 'Crown', emoji: '👑', price: 1200 },
+  { id: 'car', name: 'Sports car', emoji: '🏎️', price: 5000 }
+];
+let giftTo = null;
+
+function renderGiftSheet() {
+  if (!room || !me) return;
+  $('giftError').hidden = true;
+  const others = room.players.filter(p => p && p.seat !== mySeat);
+  if (!others.length) {
+    $('giftPlayers').replaceChildren(el('span', 'hint', 'No other player in the room yet.'));
+  } else {
+    if (giftTo == null || !room.players[giftTo] || giftTo === mySeat) giftTo = others[0].seat;
+    const frag = document.createDocumentFragment();
+    others.forEach(p => {
+      const chip = el('button', 'chip' + (p.seat === giftTo ? ' on' : ''), p.name);
+      chip.addEventListener('click', () => { giftTo = p.seat; renderGiftSheet(); });
+      frag.appendChild(chip);
+    });
+    $('giftPlayers').replaceChildren(frag);
+  }
+
+  const grid = document.createDocumentFragment();
+  GIFTS.forEach(g => {
+    const node = el('button', 'gift' + (me.coins < g.price ? ' poor' : ''));
+    node.appendChild(el('span', 'g-emoji', g.emoji));
+    node.appendChild(el('span', 'g-name', g.name));
+    node.appendChild(el('span', 'g-price', '🪙 ' + fmt(g.price)));
+    node.addEventListener('click', () => {
+      if (me.coins < g.price) {
+        $('giftError').textContent = 'Not enough coins for this gift — try Free coins.';
+        $('giftError').hidden = false;
+        return;
+      }
+      if (giftTo == null) {
+        $('giftError').textContent = 'Pick who to send it to.';
+        $('giftError').hidden = false;
+        return;
+      }
+      send({ t: 'gift', to: giftTo, gift: g.id });
+      const target = room.players[giftTo];
+      toast(`${g.emoji} sent to ${target ? target.name : 'player'}`);
+      $('giftModal').hidden = true;
+    });
+    grid.appendChild(node);
+  });
+  $('giftGrid').replaceChildren(grid);
+  $('giftBalance').textContent = `Your balance: ${fmt(me.coins)} coins`;
+}
+
+$('giftBtn').addEventListener('click', () => {
+  if (!room || !room.started) { toast('Join a game to send gifts'); return; }
+  renderGiftSheet();
+  $('giftModal').hidden = false;
+});
+
 /* ---------------- help ---------------- */
 $('helpBtn').addEventListener('click', () => {
   $('qrImg').src = `/qr.svg?text=${encodeURIComponent(location.origin)}`;
@@ -671,6 +770,9 @@ function boot() {
   show('screen-login');
   connect();
   setInterval(() => { if (room && room.started) renderTurn(); }, 500);
+  setInterval(() => {
+    if (document.getElementById('screen-home').classList.contains('active')) renderFree();
+  }, 1000);
 }
 
 boot();

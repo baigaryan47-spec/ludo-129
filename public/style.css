@@ -633,7 +633,8 @@ input::placeholder { color: #5c7590; }
 .tile.ludo .tile-sub { color: rgba(255,255,255,.85); font-size: 11px; }
 .tile.locked { opacity: .5; filter: grayscale(.35); cursor: default; }
 
-.quick-row { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin: 12px 0 4px; }
+.quick-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 12px 0 4px; }
+.quick { font-size: 12.5px; padding: 12px 6px; flex-direction: column; gap: 4px; }
 .quick {
   position: relative;
   display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -648,6 +649,8 @@ input::placeholder { color: #5c7590; }
   cursor: pointer;
 }
 .quick .q-emoji { font-size: 18px; }
+.quick:disabled { opacity: .55; }
+.quick .sub { font-size: 10px; color: var(--muted); font-weight: 600; }
 .quick .dot {
   position: absolute; top: 8px; inset-inline-end: 10px;
   width: 8px; height: 8px; border-radius: 50%;
@@ -726,4 +729,43 @@ input::placeholder { color: #5c7590; }
   max-width: 92%;
   text-align: center;
 }
+.chat-msg.gift {
+  background: rgba(255,207,92,.14);
+  border-color: rgba(255,207,92,.45);
+  color: var(--gold);
+  font-weight: 700;
+}
+
 .chat-msg.blocked { background: rgba(255,207,92,.12); border-color: rgba(255,207,92,.4); color: var(--gold); }
+
+/* gifts */
+.chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.chip {
+  border: 1.5px solid #c3d5e6;
+  background: #fff;
+  color: #24486b;
+  border-radius: 999px;
+  padding: 7px 13px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.chip.on { background: #ffd772; border-color: #d7a422; color: #3a2600; }
+
+.gift-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.gift {
+  border: 1.5px solid #d6e4f2;
+  background: linear-gradient(170deg, #ffffff, #eef5fc);
+  border-radius: 13px;
+  padding: 10px 4px 8px;
+  font-family: inherit;
+  color: #17324e;
+  cursor: pointer;
+  text-align: center;
+}
+.gift:active { transform: scale(.97); }
+.gift .g-emoji { font-size: 26px; line-height: 1.2; display: block; }
+.gift .g-name { font-size: 11px; font-weight: 700; display: block; margin-top: 2px; }
+.gift .g-price { font-size: 11px; color: #a4761a; font-weight: 800; display: block; }
+.gift.poor { opacity: .45; }
