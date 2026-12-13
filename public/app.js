@@ -543,6 +543,9 @@ function connect() {
         $('supportText').value = '';
         toast('Support ticket sent');
         break;
+      case 'giftEvent':
+        showGift(msg.from, msg.to, msg.gift);
+        break;
       case 'rtc':
         handleRtc(msg).catch(() => {});
         break;
@@ -811,13 +814,20 @@ $('freeBtn').addEventListener('click', () => send({ t: 'freecoins' }));
 
 /* ---------------- gifts ---------------- */
 const GIFTS = [
-  { id: 'rose', name: 'Rose', emoji: '🌹', price: 50 },
-  { id: 'heart', name: 'Heart', emoji: '💖', price: 120 },
-  { id: 'teddy', name: 'Teddy', emoji: '🧸', price: 300 },
-  { id: 'cake', name: 'Cake', emoji: '🎂', price: 500 },
-  { id: 'crown', name: 'Crown', emoji: '👑', price: 1200 },
-  { id: 'car', name: 'Sports car', emoji: '🏎️', price: 5000 }
+  { id: 'candy', name: 'Candy', emoji: '🍬', price: 1, tier: 'normal' },
+  { id: 'rose', name: 'Rose', emoji: '🌹', price: 5, tier: 'normal' },
+  { id: 'coffee', name: 'Coffee', emoji: '☕', price: 10, tier: 'normal' },
+  { id: 'heart', name: 'Heart', emoji: '💖', price: 25, tier: 'normal' },
+  { id: 'teddy', name: 'Teddy', emoji: '🧸', price: 50, tier: 'normal' },
+  { id: 'cheetah', name: 'Cheetah', emoji: '🐆', price: 500, tier: 'premium' },
+  { id: 'lion', name: 'Lion', emoji: '🦁', price: 1000, tier: 'premium' },
+  { id: 'car', name: 'Sports car', emoji: '🏎️', price: 2000, tier: 'premium' },
+  { id: 'ring', name: 'Ring', emoji: '💍', price: 5000, tier: 'premium' },
+  { id: 'couple', name: 'Couple ring', emoji: '💑', price: 10000, tier: 'premium' },
+  { id: 'castle', name: 'Castle', emoji: '🏰', price: 20000, tier: 'premium' },
+  { id: 'fireworks', name: 'Fireworks', emoji: '🎆', price: 50000, tier: 'premium' }
 ];
+let giftTier = 'normal';
 let giftTo = null;
 
 function renderGiftSheet() {
@@ -837,8 +847,17 @@ function renderGiftSheet() {
     $('giftPlayers').replaceChildren(frag);
   }
 
+  const tabs = $('giftTabs');
+  if (tabs) {
+    tabs.replaceChildren(...['normal', 'premium'].map(tier => {
+      const b = el('button', 'chip' + (giftTier === tier ? ' on' : ''), tier === 'normal' ? 'Normal (1–50)' : 'Premium 3D');
+      b.addEventListener('click', () => { giftTier = tier; renderGiftSheet(); });
+      return b;
+    }));
+  }
+
   const grid = document.createDocumentFragment();
-  GIFTS.forEach(g => {
+  GIFTS.filter(g => g.tier === giftTier).forEach(g => {
     const node = el('button', 'gift' + (me.coins < g.price ? ' poor' : ''));
     node.appendChild(el('span', 'g-emoji', g.emoji));
     node.appendChild(el('span', 'g-name', g.name));
@@ -1163,6 +1182,22 @@ $('groupForm').addEventListener('submit', e => {
   send({ t: 'groupMsg', code: currentGroup.code, text });
   input.value = '';
 });
+
+/* ---------------- gift showcase ---------------- */
+let giftTimer = null;
+function showGift(from, to, gift) {
+  const box = $('giftShow');
+  $('gsEmoji').textContent = gift.emoji;
+  $('gsFrom').textContent = from;
+  $('gsTo').textContent = to;
+  $('gsPrice').textContent = '🪙 ' + fmt(gift.price);
+  box.hidden = false;
+  box.style.animation = 'none';
+  void box.offsetWidth;
+  box.style.animation = '';
+  clearTimeout(giftTimer);
+  giftTimer = setTimeout(() => { box.hidden = true; }, gift.tier === 'premium' ? 3200 : 1800);
+}
 
 /* ---------------- social links ---------------- */
 fetch('/links.json').then(r => r.json()).then(links => {

@@ -312,7 +312,7 @@
       </div>
       <p class="hint" style="text-align:start;margin:0 0 6px">To</p>
       <div class="chips" id="giftPlayers"></div>
-      <p class="hint" style="text-align:start;margin:12px 0 6px">Pick a gift — coins are deducted from your balance</p>
+      <div class="chips" id="giftTabs" style="margin-bottom:8px"></div>
       <div class="gift-grid" id="giftGrid"></div>
       <p class="hint" id="giftBalance"></p>
       <p class="hint error" id="giftError" hidden></p>
@@ -338,6 +338,19 @@
       <button class="btn btn-primary btn-lg" id="supportSend">Send to support</button>
       <p class="hint" id="supportStatus"></p>
       <p class="hint">Fair play: bad language in chat gets a warning, then a 24-hour chat block.</p>
+    </div>
+  </div>
+
+  <div class="gift-show" id="giftShow" hidden>
+    <div class="gs-inner">
+      <div class="gs-ring"></div>
+      <div class="gs-emoji" id="gsEmoji">🎁</div>
+      <div class="gs-text">
+        <div class="gs-from" id="gsFrom">—</div>
+        <div class="gs-arrow">↓</div>
+        <div class="gs-to" id="gsTo">—</div>
+      </div>
+      <div class="gs-price" id="gsPrice"></div>
     </div>
   </div>
 

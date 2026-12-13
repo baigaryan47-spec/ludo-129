@@ -60,12 +60,18 @@ const DAILY_REWARDS = [
 ];
 
 const GIFT_CATALOG = [
-  { id: 'rose', name: 'Rose', emoji: '🌹', price: 50 },
-  { id: 'heart', name: 'Heart', emoji: '💖', price: 120 },
-  { id: 'teddy', name: 'Teddy', emoji: '🧸', price: 300 },
-  { id: 'cake', name: 'Cake', emoji: '🎂', price: 500 },
-  { id: 'crown', name: 'Crown', emoji: '👑', price: 1200 },
-  { id: 'car', name: 'Sports car', emoji: '🏎️', price: 5000 }
+  { id: 'candy', name: 'Candy', emoji: '🍬', price: 1, tier: 'normal' },
+  { id: 'rose', name: 'Rose', emoji: '🌹', price: 5, tier: 'normal' },
+  { id: 'coffee', name: 'Coffee', emoji: '☕', price: 10, tier: 'normal' },
+  { id: 'heart', name: 'Heart', emoji: '💖', price: 25, tier: 'normal' },
+  { id: 'teddy', name: 'Teddy', emoji: '🧸', price: 50, tier: 'normal' },
+  { id: 'cheetah', name: 'Cheetah', emoji: '🐆', price: 500, tier: 'premium' },
+  { id: 'lion', name: 'Lion', emoji: '🦁', price: 1000, tier: 'premium' },
+  { id: 'car', name: 'Sports car', emoji: '🏎️', price: 2000, tier: 'premium' },
+  { id: 'ring', name: 'Ring', emoji: '💍', price: 5000, tier: 'premium' },
+  { id: 'couple', name: 'Couple ring', emoji: '💑', price: 10000, tier: 'premium' },
+  { id: 'castle', name: 'Castle', emoji: '🏰', price: 20000, tier: 'premium' },
+  { id: 'fireworks', name: 'Fireworks', emoji: '🎆', price: 50000, tier: 'premium' }
 ];
 const GIFT_BY_ID = Object.fromEntries(GIFT_CATALOG.map(g => [g.id, g]));
 
@@ -904,6 +910,15 @@ async function handle(ws, meta, msg) {
       gift: true
     });
     if (room.chat.length > 100) room.chat.shift();
+    for (const [sock, m] of sockets) {
+      if (m.roomCode !== room.code || sock.readyState !== 1) continue;
+      sock.send(JSON.stringify({
+        t: 'giftEvent',
+        from: from.name,
+        to: to.name,
+        gift: { name: gift.name, emoji: gift.emoji, tier: gift.tier, price: gift.price }
+      }));
+    }
     pushAll(room);
     broadcast(room);
     return;
