@@ -1346,3 +1346,6 @@ body {
 
 /* ad slots stay invisible until data/ads.json has a publisher id */
 .ad-slot { margin: 12px auto 0; max-width: 460px; min-height: 60px; }
+
+.legal-links { text-align: center; font-size: 12.5px; margin: 16px 0 2px; color: #a2739a; }
+.legal-links a { color: #ffd98a; text-decoration: none; }

@@ -1243,6 +1243,12 @@ const server = http.createServer((req, res) => {
     return res.end(JSON.stringify(links));
   }
 
+  if (url.pathname === '/ads.txt') {
+    const client = (process.env.ADSENSE_CLIENT || '').replace(/^ca-/, '');
+    res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-cache' });
+    return res.end(client ? 'google.com, ' + client.replace('pub-', 'pub-') + ', DIRECT, f08c47fec0942fa0\n' : '# ads.txt: added when the AdSense publisher id is set\n');
+  }
+
   if (url.pathname === '/ads.json') {
     let ads = {};
     try { ads = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'ads.json'), 'utf8')); } catch {}
