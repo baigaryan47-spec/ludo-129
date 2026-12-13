@@ -1392,3 +1392,49 @@ function boot() {
 }
 
 boot();
+
+/* ---------------- installable app (PWA) ---------------- */
+(function setupPWA() {
+  const btns = [document.getElementById('installBtn'), document.getElementById('installBtnLogin')].filter(Boolean);
+  const hints = [document.getElementById('installHint'), document.getElementById('installHintLogin')].filter(Boolean);
+  let deferred = null;
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+  const show = (on) => {
+    btns.forEach((b) => { b.hidden = !on; });
+    if (!on) hints.forEach((h) => { h.hidden = true; });
+  };
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferred = e;
+    if (!standalone) show(true);
+  });
+
+  btns.forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (deferred) {
+        deferred.prompt();
+        try { await deferred.userChoice; } catch {}
+        deferred = null;
+        show(false);
+        return;
+      }
+      hints.forEach((h) => { h.hidden = false; });
+    });
+  });
+
+  window.addEventListener('appinstalled', () => { deferred = null; show(false); });
+
+  // No prompt offered (already installed or Chrome withheld it): show the menu-path hint.
+  if (!standalone) {
+    const isAndroid = /Android/i.test(navigator.userAgent);
+    setTimeout(() => { if (!deferred && isAndroid) show(true); }, 2500);
+  }
+})();

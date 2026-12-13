@@ -3,8 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
-<meta name="theme-color" content="#0d1b2a">
+<meta name="theme-color" content="#0a1524">
 <title>129 Ludo — Live</title>
+<meta name="description" content="129 Ludo — live Ludo with friends. 4-player rooms, coins, gifts and voice rooms.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="129 Ludo">
+<meta name="application-name" content="129 Ludo">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -36,6 +46,14 @@
       <p class="hint" id="loginHint">New username? The same form creates your account.</p>
       <p class="hint"><button class="linkbtn" id="forgotBtn" type="button">Forgot password?</button></p>
       <p class="hint error" id="authError" hidden></p>
+
+      <button class="install-btn" id="installBtnLogin" hidden>
+        <span class="ib-emoji">📲</span>
+        <span>Install 129 Ludo as an app</span>
+      </button>
+      <p class="install-hint" id="installHintLogin" hidden>
+        Chrome menu ⋮ → “Add to Home screen” installs this app on your phone.
+      </p>
     </div>
   </section>
 
@@ -91,6 +109,14 @@
           <span class="q-label">Help line</span>
         </button>
       </div>
+
+      <button class="install-btn" id="installBtn" hidden>
+        <span class="ib-emoji">📲</span>
+        <span>Install 129 Ludo as an app</span>
+      </button>
+      <p class="install-hint" id="installHint" hidden>
+        Chrome menu ⋮ → “Add to Home screen” installs this app on your phone.
+      </p>
 
       <a class="contact-line" id="contactLine" hidden target="_blank" rel="noopener"></a>
 
