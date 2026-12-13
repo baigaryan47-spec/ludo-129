@@ -120,9 +120,14 @@ function saveWithdrawals() {
   try { fs.writeFileSync(WITHDRAW_FILE, JSON.stringify(withdrawals.slice(-500))); } catch (e) { console.error('wd save', e.message); }
 }
 
+const PROMOS_FILE = path.join(DATA_DIR, 'promos.json');
 const TOPUPS_FILE = path.join(DATA_DIR, 'topups.json');
 let topups = [];
 try { topups = JSON.parse(fs.readFileSync(TOPUPS_FILE, 'utf8')); } catch { topups = []; }
+
+let promos = [];
+try { promos = JSON.parse(fs.readFileSync(PROMOS_FILE, 'utf8')); } catch { promos = []; }
+const savePromos = () => { try { fs.writeFileSync(PROMOS_FILE, JSON.stringify(promos, null, 1)); } catch {} };
 function saveTopups() {
   try { fs.writeFileSync(TOPUPS_FILE, JSON.stringify(topups.slice(-500))); } catch (e) { console.error('topups save', e.message); }
 }
@@ -910,6 +915,56 @@ async function handle(ws, meta, msg) {
     saveUsers();
     send(ws, { t: 'friends', friends: friendPayload(meta.user) });
     return;
+  }
+
+  /* ---- promo codes ---- */
+  if (msg.t === 'promo.redeem') {
+    if (!authed(ws, meta)) return;
+    const u = users[meta.user];
+    const code = String(msg.code || '').trim().toUpperCase();
+    if (!code) return send(ws, { t: 'promoError', message: 'Write a promo code' });
+    const p = promos.find(x => x.code === code);
+    if (!p) return send(ws, { t: 'promoError', message: 'That code is not valid' });
+    if (p.uses >= p.maxUses) return send(ws, { t: 'promoError', message: 'That code has been used up' });
+    u.promos = u.promos || [];
+    if (u.promos.includes(code)) return send(ws, { t: 'promoError', message: 'You already used this code' });
+    u.promos.push(code);
+    p.uses += 1;
+    u.coins = (u.coins || 0) + p.coins;
+    saveUsers();
+    savePromos();
+    pushProfile(meta.user);
+    return send(ws, { t: 'promoOk', coins: p.coins, message: 'Code accepted — ' + p.coins + ' coins added' });
+  }
+
+  if (msg.t === 'adminPromoCreate') {
+    if (!authed(ws, meta) || !OWNERS.includes(meta.user)) return;
+    const code = String(msg.code || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const coins = Math.max(1, Math.min(1000000, parseInt(msg.coins, 10) || 0));
+    const maxUses = Math.max(1, Math.min(100000, parseInt(msg.maxUses, 10) || 1));
+    if (code.length < 3) return send(ws, { t: 'adminOfficeNote', message: 'Code needs at least 3 letters' });
+    if (promos.some(p => p.code === code)) return send(ws, { t: 'adminOfficeNote', message: 'That code already exists' });
+    promos.push({ code, coins, maxUses, uses: 0, by: meta.user, at: new Date().toISOString() });
+    savePromos();
+    return send(ws, { t: 'adminPromos', list: promos.slice(-30).reverse() });
+  }
+
+  if (msg.t === 'adminPromos') {
+    if (!authed(ws, meta) || !OWNERS.includes(meta.user)) return;
+    return send(ws, { t: 'adminPromos', list: promos.slice(-30).reverse() });
+  }
+
+  if (msg.t === 'adminMessage') {
+    if (!authed(ws, meta) || !OWNERS.includes(meta.user)) return;
+    const key = String(msg.username || '').trim().toLowerCase();
+    const text = String(msg.text || '').trim().slice(0, 300);
+    if (!key || !text) return send(ws, { t: 'adminOfficeNote', message: 'Pick a player and write a message' });
+    if (!users[key]) return send(ws, { t: 'adminOfficeNote', message: 'No player with that username' });
+    let sent = 0;
+    for (const [s2, m2] of sockets) {
+      if (m2.user === key && s2.readyState === 1) { send(s2, { t: 'notice', message: text }); sent++; }
+    }
+    return send(ws, { t: 'adminOfficeNote', message: sent ? 'Message sent to ' + users[key].name : users[key].name + ' is offline — they will not see it now' });
   }
 
   /* ---- admin office ---- */

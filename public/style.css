@@ -1442,3 +1442,8 @@ body {
 }
 .nav-arrow:disabled { opacity: .35; }
 .nav-arrow:active { transform: scale(.94); }
+
+/* promo + office extras */
+.quick-row { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 360px) { .quick-row { grid-template-columns: repeat(2, 1fr); } }
+.friend-add input[type="number"] { text-align: center; }

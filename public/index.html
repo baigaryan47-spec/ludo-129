@@ -113,6 +113,10 @@
           <span class="sub" id="freeSub">+300</span>
           <i class="dot" id="freeDot" hidden></i>
         </button>
+        <button class="quick" id="promoBtn">
+          <span class="q-emoji">🎟️</span>
+          <span class="q-label">Promo code</span>
+        </button>
         <button class="quick" id="helpBtn">
           <span class="q-emoji">🎧</span>
           <span class="q-label">Help line</span>
@@ -417,6 +421,22 @@
     </div>
   </div>
 
+  <!-- promo -->
+  <div class="modal" id="promoModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>Promo code</span>
+        <button class="icon-btn" data-close="promoModal">✕</button>
+      </div>
+      <p class="hint" style="margin-top:0">Type the code you were given and the coins are added at once.</p>
+      <div class="friend-add">
+        <input id="promoInput" type="text" maxlength="24" placeholder="e.g. WELCOME129" autocapitalize="characters" spellcheck="false">
+        <button class="btn btn-primary btn-sm" id="promoRedeem">Redeem</button>
+      </div>
+      <p class="hint" id="promoStatus"></p>
+    </div>
+  </div>
+
   <!-- admin office -->
   <div class="modal" id="officeModal" hidden>
     <div class="modal-card">
@@ -427,6 +447,20 @@
       <div class="office-grid" id="officeStats"></div>
       <p class="eyebrow">LIVE ROOMS</p>
       <div id="officeRooms" class="office-rooms"></div>
+      <p class="eyebrow">PROMO CODES</p>
+      <div class="friend-add">
+        <input id="promoAdminCode" type="text" maxlength="16" placeholder="CODE" autocapitalize="characters">
+        <input id="promoAdminCoins" type="number" min="1" placeholder="coins" style="max-width:88px">
+        <input id="promoAdminUses" type="number" min="1" placeholder="uses" style="max-width:72px">
+        <button class="btn btn-primary btn-sm" id="promoAdminAdd">Add</button>
+      </div>
+      <div id="promoAdminList" class="office-rooms"></div>
+      <p class="eyebrow">MESSAGE A PLAYER</p>
+      <div class="friend-add">
+        <input id="msgUser" type="text" maxlength="16" placeholder="username">
+        <input id="msgText" type="text" maxlength="200" placeholder="message">
+        <button class="btn btn-primary btn-sm" id="msgSend">Send</button>
+      </div>
       <button class="btn btn-ghost btn-lg" id="officeRefresh" style="margin-top:12px">Refresh</button>
       <p class="hint" id="officeNote"></p>
     </div>

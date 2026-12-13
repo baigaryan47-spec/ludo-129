@@ -609,8 +609,22 @@ function connect() {
       case 'friends':
         renderFriends(msg.friends, msg.note);
         break;
+      case 'promoOk':
+        toast(msg.message);
+        { const st = document.getElementById('promoStatus'); if (st) st.textContent = msg.message; }
+        break;
+      case 'promoError':
+        { const st = document.getElementById('promoStatus'); if (st) st.textContent = msg.message; }
+        break;
+      case 'adminPromos':
+        renderPromoAdmin(msg.list);
+        break;
+      case 'notice':
+        toast('📩 ' + msg.message);
+        break;
       case 'adminOffice':
         renderOffice(msg.data);
+        send({ t: 'adminPromos' });
         break;
       case 'adminOfficeNote': {
         const n = document.getElementById('officeNote');
@@ -1827,3 +1841,63 @@ function renderOffice(d) {
     roomsBox.appendChild(row);
   });
 }
+
+/* ---------------- promo codes + owner messages ---------------- */
+(function setupPromo() {
+  const openBtn = document.getElementById('promoBtn');
+  const redeem = document.getElementById('promoRedeem');
+  const input = document.getElementById('promoInput');
+  const status = document.getElementById('promoStatus');
+  if (openBtn) openBtn.addEventListener('click', () => {
+    const m = document.getElementById('promoModal');
+    if (!m) return;
+    m.hidden = false;
+    if (status) status.textContent = '';
+  });
+  if (redeem && input) {
+    redeem.addEventListener('click', () => {
+      const code = input.value.trim();
+      if (!code) return;
+      send({ t: 'promo.redeem', code });
+    });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') redeem.click(); });
+  }
+})();
+
+function renderPromoAdmin(list) {
+  const box = document.getElementById('promoAdminList');
+  if (!box) return;
+  box.replaceChildren();
+  (list || []).forEach(p => {
+    const row = el('div', 'office-room');
+    const info = el('div', 'office-room-main');
+    info.appendChild(el('b', '', p.code));
+    info.appendChild(el('span', 'friend-sub', `${fmt(p.coins)} coins · used ${p.uses}/${p.maxUses}`));
+    row.appendChild(info);
+    box.appendChild(row);
+  });
+  if (!(list || []).length) box.appendChild(el('p', 'hint', 'No promo codes yet.'));
+}
+
+(function setupOwnerTools() {
+  const add = document.getElementById('promoAdminAdd');
+  if (add) add.addEventListener('click', () => {
+    send({
+      t: 'adminPromoCreate',
+      code: document.getElementById('promoAdminCode').value.trim(),
+      coins: document.getElementById('promoAdminCoins').value,
+      maxUses: document.getElementById('promoAdminUses').value
+    });
+    document.getElementById('promoAdminCoins').value = '';
+    document.getElementById('promoAdminUses').value = '';
+    document.getElementById('promoAdminCode').value = '';
+  });
+  const msg = document.getElementById('msgSend');
+  if (msg) msg.addEventListener('click', () => {
+    const u = document.getElementById('msgUser').value.trim();
+    const t = document.getElementById('msgText').value.trim();
+    if (!u || !t) return;
+    send({ t: 'adminMessage', username: u, text: t });
+    document.getElementById('msgText').value = '';
+  });
+})();
