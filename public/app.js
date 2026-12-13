@@ -770,7 +770,7 @@ $('backHomeBtn').addEventListener('click', leaveRoom);
 
 $('shareBtn').addEventListener('click', async () => {
   const url = `${location.origin}/?room=${room.code}`;
-  const text = `Play 129 Ludo with me — room ${room.code}`;
+  const text = `Play AR 129 Ludo Time with me — room ${room.code}`;
   if (navigator.share) {
     try { await navigator.share({ title: 'Ludo', text, url }); return; } catch {}
   }
